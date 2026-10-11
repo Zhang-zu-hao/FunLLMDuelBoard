@@ -248,6 +248,24 @@ WITH_INFER=1 bash scripts/train_llmdb_2gpu.sh
 
 当前实现审计、已修复问题、数据集/训练策略/显卡分工和发布门槛见 [`docs/LLMDB_AUDIT.md`](docs/LLMDB_AUDIT.md)。
 
+## 模型权重
+
+自训练残差网络（13 个 `.pt`）随仓库发布在 [`engines/zzh/`](engines/zzh)。LLM LoRA 体积较大，通过 GitHub Release 分发：
+
+| Release | 权重 | 基座 |
+|---|---|---|
+| [llm-weights-v1](https://github.com/Zhang-zu-hao/FunLLMDuelBoard/releases/tag/llm-weights-v1) | LLMDB棋语（四棋边下边聊）、play-sft 国象/五子棋 | Qwen/Qwen2.5-7B-Instruct |
+| [gomoku-llm-weights-v1](https://github.com/Zhang-zu-hao/FunLLMDuelBoard/releases/tag/gomoku-llm-weights-v1) | 五子棋独立实验 SFT + DPO | Qwen/Qwen3-8B |
+
+```bash
+# 棋语 LoRA 示例（默认扫描 $LLMDB_EXP/models/best/board-llm）
+mkdir -p "$LLMDB_EXP/models/best" && cd "$LLMDB_EXP/models/best"
+curl -LO https://github.com/Zhang-zu-hao/FunLLMDuelBoard/releases/download/llm-weights-v1/llmdb-board-llm.tar.gz
+tar -xzf llmdb-board-llm.tar.gz
+```
+
+基座模型请从 HuggingFace 下载（Release 包内 `adapter_config.json` 已指向对应 HF id）；play-sft 中国象棋暂缺、国象为 2 步冒烟产物，详见各 Release 说明。校验：`sha256sum -c SHA256SUMS`。
+
 ## 研究方向（LLM / RL）
 
 平台后续工作聚焦「让大模型学会下棋」，统一在规则裁判下度量模型能力：
