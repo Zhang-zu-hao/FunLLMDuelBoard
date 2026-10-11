@@ -125,6 +125,20 @@ body {
 }
 .rule-board.anqi .piece { width: 11.2%; height: 21%; font-size: 10px; }
 .rule-board.anqi .piece.dark { border-color: #4a2610; }
+.rule-chess .piece.chess-p {
+  width: 12.5%; height: 12.5%;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  font-family: "DejaVu Sans", "Noto Sans Symbols 2", sans-serif;
+  font-size: clamp(16px, 4.2vw, 32px); font-weight: 400; line-height: 1;
+}
+.rule-chess .piece.chess-p.red {
+  color: #fff; border: 0;
+  text-shadow: 0 2px 1px rgba(0, 0, 0, 0.75), 0 0 1px #111;
+}
+.rule-chess .piece.chess-p.black {
+  color: #17120f; border: 0;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
 .cta .wide { flex: 1 1 100%; }
 .setup-panel select, .setup-panel input, .setup-panel button { pointer-events: auto; position: relative; z-index: 3; }
 .join-row input#aiFileName { text-transform: none; }

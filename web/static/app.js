@@ -514,9 +514,42 @@
     return s + "</svg>";
   }
 
+  const CHESS_START = [
+    "RNBQKBNR",
+    "PPPPPPPP",
+    "........",
+    "........",
+    "........",
+    "........",
+    "pppppppp",
+    "rnbqkbnr",
+  ];
+
+  function chessDiagramHtml() {
+    let cells = "";
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        // 与对局棋盘同一套着色：a1（左下）深色、h1（右下）浅色。
+        const y = 7 - r;
+        cells += `<rect x="${f}" y="${y}" width="1" height="1" fill="${(f + y) % 2 ? "#b58863" : "#f0d9b5"}"/>`;
+      }
+    }
+    let html = `<svg class="grid-svg" viewBox="0 0 8 8" preserveAspectRatio="none">${cells}</svg>`;
+    CHESS_START.forEach((row, r) => {
+      [...row].forEach((ch, f) => {
+        if (ch === ".") return;
+        const isWhite = ch === ch.toUpperCase();
+        const left = ((f + 0.5) / 8) * 100;
+        const top = ((7 - r + 0.5) / 8) * 100;
+        html += `<div class="piece chess-p ${isWhite ? "red" : "black"}" style="left:${left}%;top:${top}%;">${CHESS_SYMBOLS[ch] || ""}</div>`;
+      });
+    });
+    return `<div class="rule-board-wrap"><div class="rule-board rule-chess">${html}</div></div><p class="tiny">标准 8×8 棋盘，白方在下、白方先行</p>`;
+  }
+
   function diagramHtml(kind, id) {
     if (kind === "chess") {
-      return `<div class="rule-board-wrap"><div class="rule-board rule-chess">${ruleSvg(8, 8, false, false)}</div></div><p class="tiny">标准 8×8 棋盘，白方在下、白方先行</p>`;
+      return chessDiagramHtml();
     }
     if (kind === "go" || kind === "gomoku") {
       const size = Number(String(id).match(/(9|13|15|19)$/)?.[1] || (kind === "go" ? 19 : 15));
