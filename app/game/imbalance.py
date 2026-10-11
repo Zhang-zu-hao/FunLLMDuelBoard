@@ -9,7 +9,7 @@ def _blank() -> list[str]:
 
 
 class ManchuGame(GridXiangqi):
-    """满洲Dog棋：红方一枚满洲车（车马炮）+ 仕相兵将。"""
+    """满洲棋：红方一枚满洲车（车马炮）+ 仕相兵将。"""
 
     mode = "manchu"
 

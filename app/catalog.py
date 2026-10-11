@@ -208,12 +208,12 @@ MODES: dict[str, dict[str, Any]] = {
     },
     "manchu": {
         "id": "manchu",
-        "name": "满洲Dog棋",
+        "name": "满洲棋",
         "short": "红方一车兼车马炮 · 以少敌多",
         "group": "imbalance",
         "ready": True,
         "board": {"files": 9, "ranks": 10, "river": True, "palace": True},
-        "rules_title": "满洲Dog棋（满洲棋）",
+        "rules_title": "满洲棋",
         "rules": [
             "黑方子力全满，按中国象棋走。",
             "红方保留将、双仕、双相、五兵，以及一枚「满洲车」。",
@@ -319,7 +319,7 @@ def ai_profile(mode: str, level: int) -> dict[str, Any]:
         names = {"chess": "国际象棋搜索", "go": "围棋规则搜索", "gomoku": "五子棋规则搜索"}
         prof = _var_profile(level, names[kind], "合法着法搜索 + 局面启发式")
     else:
-        names = {"manchu": "满洲Dog 搜索", "bawang": "霸王棋搜索", "wuhu": "五虎棋搜索"}
+        names = {"manchu": "满洲棋搜索", "bawang": "霸王棋搜索", "wuhu": "五虎棋搜索"}
         prof = _var_profile(level, names.get(kind, "变体搜索"), "规则树 αβ")
     prof.update({
         "level": level,

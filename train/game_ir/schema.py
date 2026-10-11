@@ -56,7 +56,7 @@ GAME_TITLES = {
     "jieqi": "揭棋",
     "anqi": "暗棋",
     "zhencha": "侦查象棋",
-    "manchu": "满洲Dog棋",
+    "manchu": "满洲棋",
     "bawang": "霸王棋",
     "wuhu": "五虎棋",
     "chess": "国际象棋",

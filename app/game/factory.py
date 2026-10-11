@@ -22,6 +22,7 @@ _ALIASES = {
     "侦查象棋": ZhenchaGame,
     "manchu": ManchuGame,
     "满洲": ManchuGame,
+    "满洲棋": ManchuGame,
     "满洲dog棋": ManchuGame,
     "bawang": BawangGame,
     "霸王棋": BawangGame,
