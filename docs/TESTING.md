@@ -1,0 +1,121 @@
+# 测试说明
+
+LLMDB 的测试分四层，从轻到重：**单元测试 → 传统引擎冒烟 → WebSocket 端到端 → LLM 对弈评测**。
+前两层不需要启动服务、默认不占 GPU；后两层需要先在本机或目标 GPU 上启动服务。
+
+## 1. 一键入口
+
+```bash
+conda activate LLMDB
+
+# 单元测试 + 传统引擎/自训练权重冒烟（纯 CPU，约几分钟）
+bash scripts/smoke/run_smoke.sh
+
+# 再加上 WebSocket 房间/人机/聊天端到端（需先启动服务，见第 4 节）
+bash scripts/smoke/run_smoke.sh --ws
+
+# 服务没加载棋语模型时，跳过聊天用例
+bash scripts/smoke/run_smoke.sh --ws --no-llm
+```
+
+`PYTHON` 环境变量可指定解释器；`LLMDB_SMOKE_URL` 可改 WebSocket 目标地址。
+
+## 2. 单元测试
+
+```bash
+CUDA_VISIBLE_DEVICES="" python -m unittest discover -s tests -v
+```
+
+覆盖规则引擎（各棋种走法/终局/计分）、Game IR、训练数据解析、对局记录落盘等。
+皮卡鱼相关用例在 `engines/pikafish` 不存在时自动跳过。
+
+## 3. 传统引擎 / 自训练权重冒烟
+
+```bash
+python scripts/smoke/smoke_engines.py
+```
+
+直调 `app.ai.choose_move`，对 10 个模式的 14 组引擎组合各打一局短对局，逐手断言：
+
+- 返回着法在当前合法列表内（否则打印 `ILLEGAL`）；
+- 着法应用到局面不抛异常（`APPLY-EXC`）；
+- 统计 `fallback`（兜底）次数——传统引擎/自训练权重期望 **0 兜底**；
+- 记录每手平均耗时。
+
+矩阵：皮卡鱼（象棋/揭棋）、Stockfish（国象）、Rapfi（五子棋）、变体搜索（暗棋/侦查/满霸五/围棋）、
+13 个 `engines/zzh/*.pt` 自训练权重。KataGo 需要 GPU，不在 CPU 冒烟内，用第 5 节的对弈套件验证。
+
+## 4. WebSocket 端到端（房间协议）
+
+先启动服务：
+
+```bash
+CUDA_VISIBLE_DEVICES=1 LLMDB_BOARD_LLM_PRELOAD=1 \
+  /data/zhangzuhao/miniconda3/envs/LLMDB/bin/python run.py --port 8877 --no-tunnel
+```
+
+再跑：
+
+```bash
+python scripts/smoke/ws_rooms.py            # 4 组用例
+python scripts/smoke/ws_rooms.py --no-llm   # 跳过需要棋语模型的聊天组
+```
+
+| 用例 | 验证点 |
+| --- | --- |
+| 人机对弈 | 人执红连走 3 手，AI 每手应招，history 正常推进 |
+| 双人房间 | 两个连接 join 同一房间，按 side 严格交替落子（异步广播下不抢步） |
+| 重新开局 | `new_game` 后 history 归零 |
+| 聊天 + 认输 | 棋语 AI 回复聊天消息，`resign` 后 `over=true` |
+
+## 5. LLM 对弈评测（重点）
+
+```bash
+# 棋语 LoRA：四棋各一局，打印每手解说
+python scripts/smoke/ws_duel.py --suite board --plies 16 --comments
+# play-sft 着法 LoRA（国象对 Stockfish、五子棋对 Rapfi）
+python scripts/smoke/ws_duel.py --suite play
+# 裸基础大模型（Qwen3.8-27B 等）四棋合法率
+python scripts/smoke/ws_duel.py --suite base
+# KataGo GPU 验证
+python scripts/smoke/ws_duel.py --suite katago
+```
+
+`--suite quick` 是单局象棋棋语快速验证。目标地址用 `--url` 或 `LLMDB_SMOKE_URL` 覆盖。
+
+### 指标定义
+
+- **LLM 步数**：广播过 `ai_thinking` 且引擎 id 以 `board-llm / base-llm / play-sft` 开头的行棋次数。
+- **兜底次数 / 兜底率**：LLM 输出的着法不在合法列表、被服务端改走合法着法的手数。
+  注意兜底后广播的引擎名会变成传统引擎名，脚本按 `ai_thinking(side) → 下一条同 side 的
+  ai_comment` 配对统计，不能只看引擎名，否则会漏计。
+- **均延迟 / 峰延迟**：从 `ai_thinking` 到 `ai_comment` 的墙钟时间，含模型推理。
+- **解说**：`--comments` 打印每条 `ai_comment`，检查是否千篇一律、是否贴合吃子/将军等事件。
+
+### 2026-10-11 基线（GPU1，A800-80G）
+
+| 套件 | 结果 |
+| --- | --- |
+| 单元测试 | 93 全过 |
+| 传统引擎矩阵 | 14/14 局正常，零兜底 |
+| 棋语 LoRA · 象棋 | 0 兜底，解说自然；长局对皮卡鱼 6/6 合法（含将军、兑子解说） |
+| 棋语 LoRA · 国象/围棋/五子棋 | 着法基本合法；非象棋解说退化为默认句（SFT 带解说样本稀疏，数据问题），吃子时已用局面事件兜底解说 |
+| play-sft | 国象 9/10、五子棋 3/4 合法 |
+| 裸 Qwen3.8-27B | 四棋 20/20 全合法零兜底；对皮卡鱼长局 8 手全合法后告负（裸模型棋力符合预期），约 2.5–3 s/手 |
+| KataGo | go9 对局正常，确认落在指定 GPU（OpenCL 遵守 CUDA_VISIBLE_DEVICES） |
+| 模型热切换 | 棋语 ↔ 27B 双向加载/卸载正常，单例互斥 |
+| 房间协议 | 4/4 通过 |
+| 上传端点 | `.pt` 上传正常，120MB 上限生效 |
+
+### 已知非代码问题（后续数据/训练侧解决）
+
+- play-sft 中国象棋未训练；play-sft 围棋暂借五子棋权重；国象仅 2 步冒烟产物。
+- 四棋 SFT 的 chat 样本按周期稀疏采样（象棋 1/20、国象 1/24、围棋 1/16–18、五子棋 1/14–16），
+  非象棋棋种的解说多样性不足，需在重训数据中提高 chat 配比，不是服务端 bug。
+
+## 6. GPU 使用约定
+
+- 冒烟脚本默认 `CUDA_VISIBLE_DEVICES=""`，不与训练任务抢卡。
+- LLM 服务选卡走 `app/ai/gpu_pick.py`：完全空闲卡优先；只被本服务进程树占用且显存充足的卡可共享
+  （用于已加载模型后再拉起 KataGo 子进程）；他人进程占用的卡不碰。
+- 跑大模型前用 `nvidia-smi` 确认目标卡空余显存：棋语 LoRA 约 16GB，Qwen3.8-27B bf16 约 54GB。

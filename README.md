@@ -28,6 +28,17 @@ LLMDB（FunLLM Duel Board）是一个面向**大模型下棋**研究的一体化
 - **训练与 RL**：GPU 自对弈 + AMP 残差策略/价值网络；LLM 侧 SFT 双卡/八卡 DDP 管线，`train/learner/grpo.py` 为基于引擎奖励的 GRPO 强化学习原型
 - **不完全信息变体**：[揭棋](https://image.qqchess.qq.com/test_160324/activity/html/jieqiguize.html) 暗子不能丢给标准象棋引擎，项目内置专用规则树（negamax / 迭代加深 / 静态搜索），高强度档叠加皮卡鱼开局提示
 
+## 界面预览
+
+<p align="center">
+  <img src="images/中国象棋揭棋规则界面.png" width="46%" alt="揭棋规则界面：将帅明放，其余暗子扣放，满盘待翻">
+  <img src="images/国际象棋对局界面.png" width="49%" alt="国际象棋对局界面：LLMDB棋语 边下边聊，侧栏走子记录与解说">
+</p>
+
+<p align="center">
+左：默认玩法<strong>揭棋</strong>开局（将/帅明放，其余 30 子扣放待翻）；右：<strong>国际象棋</strong>人机对局，LLMDB棋语同步给出走法与中文解说。
+</p>
+
 ## 功能
 
 - **四类棋种**：中国象棋（含揭棋、暗棋、侦查、满洲、霸王、五虎等变体）、国际象棋、围棋、五子棋
@@ -313,10 +324,23 @@ FunLLMDuelBoard/
 ## 测试
 
 ```bash
+# 单元测试 + 传统引擎/自训练权重冒烟（纯 CPU）
+bash scripts/smoke/run_smoke.sh
+
+# 仅单元测试
 python -m unittest discover -s tests -v
 ```
 
-皮卡鱼相关用例在 `engines/pikafish` 不存在时自动跳过。
+需要先启动服务的端到端测试（WebSocket 房间协议、棋语/裸模型对弈合法率与兜底率、KataGo GPU 验证）：
+
+```bash
+bash scripts/smoke/run_smoke.sh --ws            # 房间/人机/聊天
+python scripts/smoke/ws_duel.py --suite board   # 棋语 LoRA 四棋
+python scripts/smoke/ws_duel.py --suite base    # 裸基础大模型四棋
+```
+
+完整测试体系、指标定义（LLM 兜底率如何统计）与最近一次全量基线见 [`docs/TESTING.md`](docs/TESTING.md)。
+皮卡鱼相关单测在 `engines/pikafish` 不存在时自动跳过。
 
 ## 致谢
 
