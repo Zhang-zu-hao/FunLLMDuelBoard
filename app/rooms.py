@@ -460,7 +460,7 @@ class RoomManager:
             if not resp.move:
                 return
             try:
-                await self.apply_move(
+                applied = await self.apply_move(
                     room,
                     resp.move,
                     by=None,
@@ -485,7 +485,7 @@ class RoomManager:
                 resp.move = legal[0]
                 resp.fallback = True
                 resp.comment = (resp.comment or "AI") + " · 已改走合法着"
-                await self.apply_move(
+                applied = await self.apply_move(
                     room,
                     resp.move,
                     by=None,
@@ -509,6 +509,15 @@ class RoomManager:
                         pass
             else:
                 _, chat_name = _chat_llm(resp.engine)
+                # 棋语模型在国象/围棋/五子棋上常返回空 chat（SFT 带解说样本
+                # 稀疏），会落成默认句；此时改用本手的局面事件（吃子/将军/
+                # 翻开/停一手）做一句具体解说，避免每手都是同一句话。
+                if isinstance(comment, str) and "我按规则走这一步" in comment:
+                    banner = (applied.get("banner") or "").strip()
+                    if banner and banner not in {"红胜", "黑胜", "白胜", "和棋"}:
+                        is_xq = getattr(room.game, "game_type", "xiangqi") == "xiangqi"
+                        camp = ("红方" if side == "w" else "黑方") if is_xq else ("白方" if side == "w" else "黑方")
+                        comment = f"我执{camp}。{banner}。"
                 room.chat_log.append({"from": "ai", "name": chat_name, "side": side, "text": comment, "move": resp.move})
                 room.chat_log = room.chat_log[-40:]
                 _persist(room)

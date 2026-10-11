@@ -103,6 +103,7 @@ class KataGoEngine:
             "logAllGTPCommunication = false",
             "rules = chinese",
             "komi = 6.5",
+            "resignThreshold = -1",
             "allowResignation = false",
             f"maxVisits = {visits}",
             "numSearchThreads = 4",
@@ -110,6 +111,8 @@ class KataGoEngine:
         ]
         env = dict(os.environ)
         if use_opencl:
+            # 子进程已设 CUDA_VISIBLE_DEVICES=physical；NVIDIA 驱动 535+ 的
+            # OpenCL 同样遵守该变量，只暴露目标卡，故可见设备号恒为 0。
             lines.append("openclGpuToUse = 0")
             env["CUDA_VISIBLE_DEVICES"] = str(physical)
             self._backend = f"cuda:{physical}"
