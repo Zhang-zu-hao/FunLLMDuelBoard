@@ -1,8 +1,11 @@
 from .anqi import AnqiGame
+from .chess import ChessGame
 from .coords import FILES, RANKS, iccs_to_sq, parse_iccs, sq_to_iccs
 from .factory import create_game
 from .imbalance import BawangGame, ManchuGame, WuhuGame
 from .jieqi import JieqiGame
+from .go import GoGame
+from .gomoku import GomokuGame
 from .xiangqi import XiangqiGame
 from .zhencha import ZhenchaGame
 
@@ -13,6 +16,9 @@ __all__ = [
     "sq_to_iccs",
     "parse_iccs",
     "XiangqiGame",
+    "ChessGame",
+    "GoGame",
+    "GomokuGame",
     "JieqiGame",
     "AnqiGame",
     "ZhenchaGame",

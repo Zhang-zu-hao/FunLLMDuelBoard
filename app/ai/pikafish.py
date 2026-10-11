@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
-from app.catalog import XIANGQI_DEPTH, XIANGQI_MOVETIME_MS, clamp_level
+from app.catalog import LLMDB_DEPTH, LLMDB_MOVETIME_MS, clamp_level
 from app.config import ENGINE_HASH_MB, ENGINE_THREADS, PIKAFISH_BIN, PIKAFISH_NNUE
 
 from .base import MoveRequest, MoveResponse
@@ -22,11 +23,27 @@ class PikafishEngine:
         self.path = Path(path or PIKAFISH_BIN)
         self.nnue = Path(nnue or PIKAFISH_NNUE)
         self._uci: UCIEngine | None = None
+        self._availability: bool | None = None
         self._fallback = HeuristicEngine()
         self._jieqi = JieqiSearchEngine()
 
     def available(self) -> bool:
-        return self.path.is_file() and os_access_ok(self.path)
+        if self._availability is not None:
+            return self._availability
+        if not self.path.is_file() or not os_access_ok(self.path):
+            self._availability = False
+            return False
+        # Checking only the executable bit is insufficient: a copied binary
+        # may still fail immediately because of an incompatible system libc.
+        try:
+            probe = subprocess.run(
+                [str(self.path)], input="uci\nquit\n", text=True,
+                capture_output=True, timeout=3.0, cwd=str(self.path.parent),
+            )
+            self._availability = "uciok" in (probe.stdout or "")
+        except (OSError, subprocess.SubprocessError):
+            self._availability = False
+        return self._availability
 
     def _engine(self) -> UCIEngine:
         if self._uci is None or not self._uci.alive:
@@ -52,8 +69,8 @@ class PikafishEngine:
         level = clamp_level(req.level or 5)
         if level == 99:
             level = 10
-        depth = XIANGQI_DEPTH[level]
-        movetime = XIANGQI_MOVETIME_MS[level]
+        depth = LLMDB_DEPTH[level]
+        movetime = LLMDB_MOVETIME_MS[level]
         fen = req.fen
         extra = req.extra or {}
         game = extra.get("game")

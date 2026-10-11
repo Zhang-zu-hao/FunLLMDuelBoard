@@ -8,7 +8,7 @@ else
   echo "需要 conda：请自行创建环境并 pip install -r $ROOT/requirements.txt" >&2
   exit 1
 fi
-log "install FunnyCChessAi"
+log "install LLMDB"
 
 ENV_NAME=xiangqi-arena
 if [[ ! -x "$(env_py "$ENV_NAME")" ]]; then
@@ -42,4 +42,4 @@ if [[ ! -x "$ENGINE_DST/cloudflared" ]] && ! command -v cloudflared >/dev/null 2
 fi
 
 "$(env_py "$ENV_NAME")" -m unittest discover -s "$ROOT/tests" -v
-log "FunnyCChessAi ready"
+log "LLMDB ready"

@@ -1,7 +1,7 @@
 """大语言模型解说接口（可选，首次交付不强制启用）。
 
 约定：OpenAI 兼容 POST /chat/completions。
-配置 XIANGQI_LLM_BASE_URL / XIANGQI_LLM_API_KEY / XIANGQI_LLM_MODEL 后，
+配置 LLMDB_LLM_BASE_URL / LLMDB_LLM_API_KEY / LLMDB_LLM_MODEL 后，
 可在走子后请求一句趣味解说。本地 Qwen 也可走同一协议。
 """
 from __future__ import annotations
@@ -22,9 +22,20 @@ class LLMNarrator:
     def comment(self, mode: str, move: str, fen: str, event: dict | None = None) -> str:
         if not LLM_BASE_URL:
             return ""
+        names = {
+            "chess": "国际象棋",
+            "go": "围棋",
+            "go9": "9 路围棋",
+            "go13": "13 路围棋",
+            "go19": "19 路围棋",
+            "gomoku": "五子棋",
+            "gomoku15": "15 路五子棋",
+            "gomoku19": "19 路五子棋",
+        }
+        game_name = names.get(mode, "揭棋" if mode == "jieqi" else "中国象棋")
         sys_prompt = (
-            "你是中国象棋讲解员。用一两句中文有趣地解说刚走的棋，不要给出下一步建议。"
-            f"当前玩法：{'揭棋' if mode == 'jieqi' else '象棋'}。"
+            "你是棋局讲解员。用一两句中文有趣地解说刚走的棋，不要给出下一步建议。"
+            f"当前玩法：{game_name}。"
         )
         user = f"走法 {move}。局面 FEN：{fen}。事件：{event or {}}"
         payload = {

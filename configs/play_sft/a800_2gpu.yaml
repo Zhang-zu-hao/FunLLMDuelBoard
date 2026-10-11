@@ -1,0 +1,6 @@
+# 2×A800：每张卡 4 条样本，累积 8 步，全局 batch = 64
+world_size: 2
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 8
+precision: bf16
+gradient_checkpointing: true

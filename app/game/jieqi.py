@@ -56,6 +56,7 @@ class JieqiGame:
     """
 
     mode = "jieqi"
+    game_type = "xiangqi"
 
     def __init__(self, seed: int | None = None):
         rng = random.Random(seed)
@@ -540,6 +541,7 @@ class JieqiGame:
         last = self.history[-1]["move"] if self.history else None
         return {
             "mode": self.mode,
+            "game_type": self.game_type,
             "fen": self.engine_fen(),
             "behavior_fen": self.behavior_fen(),
             "side": self.side,

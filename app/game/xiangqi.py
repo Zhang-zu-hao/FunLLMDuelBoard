@@ -19,6 +19,7 @@ class XiangqiGame:
     """标准中国象棋。规则引擎基于 cchess，对外统一 ICCS。"""
 
     mode = "xiangqi"
+    game_type = "xiangqi"
 
     def __init__(self, fen: str | None = None):
         self.board = ChessBoard(fen or FULL_INIT_FEN)
@@ -60,7 +61,7 @@ class XiangqiGame:
         from .repeat import filter_long_check_moves
         return filter_long_check_moves(self, out)
 
-    def copy(self) -> XiangqiGame:
+    def copy(self, *, search: bool = False) -> XiangqiGame:
         g = XiangqiGame(self.fen())
         g.history = list(self.history)
         g.no_capture = self.no_capture
@@ -142,6 +143,7 @@ class XiangqiGame:
         last = self.history[-1]["move"] if self.history else None
         return {
             "mode": self.mode,
+            "game_type": self.game_type,
             "fen": self.fen(),
             "side": self.side,
             "over": self.over,

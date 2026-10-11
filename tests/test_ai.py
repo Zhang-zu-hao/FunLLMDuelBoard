@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import sys
+import os
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -23,6 +25,22 @@ class TestHeuristic(unittest.TestCase):
         ))
         self.assertIn(resp.move, legal)
 
+    def test_opening_does_not_hang_cannon(self):
+        from app.ai.heuristic import pick_heuristic
+
+        game = XiangqiGame()
+        move, _score = pick_heuristic(game, game.legal_moves(), jitter=0)
+        # 炮二平九 / 炮八平一 会立刻被对方的车吃回，一步搜索不能把它当成白赚一马。
+        self.assertNotIn(move, {"b2b9", "h2h9"})
+
+    def test_variant_board_does_not_crash(self):
+        from app.ai.heuristic import pick_heuristic
+        from app.game.imbalance import ManchuGame
+
+        game = ManchuGame()
+        move, _score = pick_heuristic(game, game.legal_moves(), jitter=0)
+        self.assertIn(move, game.legal_moves())
+
 
 class TestJieqiSearch(unittest.TestCase):
     def test_opening_legal_and_develops(self):
@@ -36,7 +54,20 @@ class TestJieqiSearch(unittest.TestCase):
 
 
 
-@unittest.skipUnless(PIKAFISH_BIN.is_file(), "皮卡鱼二进制不存在")
+def _pikafish_runnable() -> bool:
+    if not PIKAFISH_BIN.is_file() or not os.access(PIKAFISH_BIN, os.X_OK):
+        return False
+    try:
+        probe = subprocess.run(
+            [str(PIKAFISH_BIN)], input="uci\nquit\n", text=True,
+            capture_output=True, timeout=3.0,
+        )
+        return "uciok" in (probe.stdout or "")
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+@unittest.skipUnless(_pikafish_runnable(), "皮卡鱼二进制不可运行")
 class TestPikafish(unittest.TestCase):
     def test_opening_move(self):
         from app.ai.pikafish import PikafishEngine

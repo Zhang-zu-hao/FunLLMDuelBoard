@@ -70,6 +70,14 @@ body {
 .access-box a { color: #7a1f1f; word-break: break-all; }
 .center { text-align: center; display: block; margin-bottom: 10px; }
 .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.game-type-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.game-type-card { text-align: left; padding: 18px 16px; border-radius: 12px; cursor: pointer; border: 2px solid transparent; background: #fff8ea; color: inherit; }
+.game-type-card strong { display: block; font-size: 19px; margin-bottom: 6px; }
+.game-type-card span { font-size: 13px; opacity: 0.75; }
+.game-type-card:hover, .mode-card:hover, .vs-card:hover { border-color: #c49a5c; }
+.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.panel-heading h2 { flex: 1; }
+.dark-ghost { color: var(--ink); border-color: #c9ae7e; margin: 22px 0 6px; }
 @media (min-width: 720px) {
   .mode-grid { grid-template-columns: 1fr 1fr 1fr; }
 }
@@ -108,6 +116,9 @@ body {
 }
 .rule-board.anqi { aspect-ratio: 8 / 4.2; }
 .rule-board.jieqi { background: #dcc6a0; }
+.rule-board.rule-chess, .rule-board.rule-intersections { aspect-ratio: 1; }
+.rule-board.rule-chess { background: #b58863; }
+.rule-board.rule-intersections { background: #d6a45f; }
 .rule-board .piece {
   width: 10.4%; height: 9.4%; font-size: 11px; cursor: default;
   pointer-events: none; box-shadow: 1px 2px 0 rgba(60, 30, 10, 0.28), inset 0 0 0 1px rgba(255,255,255,.28);
@@ -122,6 +133,38 @@ body {
 .pick-grid button { background: #fff8ea; }
 .piece.super { box-shadow: 0 0 0 3px #d4a017, 2px 3px 0 rgba(60,30,10,.28); }
 .board.board-anqi { background: #e2c48a; }
+.board.board-chess { background: #b58863; border-color: #5c4030; }
+.board.board-go, .board.board-gomoku { background: #d6a45f; }
+.board-chess .piece {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: "DejaVu Sans", "Noto Sans Symbols 2", sans-serif;
+  font-size: clamp(24px, 5vw, 48px);
+  line-height: 1;
+}
+.board-chess .piece.red {
+  color: #fff;
+  text-shadow: 0 2px 1px rgba(0, 0, 0, 0.75), 0 0 1px #111;
+}
+.board-chess .piece.black {
+  color: #17120f;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.board-go .piece, .board-gomoku .piece {
+  color: transparent;
+  border-width: 1px;
+  box-shadow: 1px 2px 2px rgba(50, 25, 8, 0.35), inset 1px 1px 2px rgba(255,255,255,.35);
+}
+.board-go .piece.red, .board-gomoku .piece.red {
+  background: radial-gradient(circle at 35% 28%, #fff, #d8d8d8 72%, #a9a9a9);
+  border-color: #999;
+}
+.board-go .piece.black, .board-gomoku .piece.black {
+  background: radial-gradient(circle at 32% 25%, #666, #151515 72%, #050505);
+  border-color: #090909;
+}
 .seat-engine { max-width: 140px; font-size: 12px; padding: 4px 6px; }
 .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .mode-card {
@@ -161,6 +204,7 @@ body {
 .online-box summary::-webkit-details-marker { display: none; }
 .online-box[open] summary { margin-bottom: 8px; }
 @media (max-width: 560px) {
+  .game-type-grid { grid-template-columns: 1fr; }
   .vs-grid { grid-template-columns: 1fr; }
 }
 
@@ -218,6 +262,16 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 .piece.red { background: radial-gradient(circle at 35% 30%, #fff3dc, #f3d7a1); color: #b71c1c; border: 2px solid #b71c1c; }
 .piece.black { background: radial-gradient(circle at 35% 30%, #fff8ea, #e8d8b0); color: #161616; border: 2px solid #262626; }
+.board-chess .piece,
+.board-chess .piece.red,
+.board-chess .piece.black {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.board-chess .piece.red { color: #fff; text-shadow: 0 2px 1px rgba(0, 0, 0, 0.75), 0 0 1px #111; }
+.board-chess .piece.black { color: #17120f; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); }
 .piece.dark { color: transparent; background:
   radial-gradient(circle at 30% 30%, rgba(255,255,255,.2), transparent 40%),
   repeating-conic-gradient(from 20deg, #6b3a18 0 12deg, #4a2610 0 24deg);
@@ -229,7 +283,17 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   content: "暗"; color: #f3e0b8; font-size: 0.72em; letter-spacing: 0.15em; text-shadow: 0 1px 1px #000;
 }
 .piece.selected { transform: translate(-50%, -50%) scale(1.08); box-shadow: 0 0 0 3px #f1d08a, 2px 3px 0 rgba(60,30,10,.28); z-index: 3; }
-.piece.last { outline: 2px dashed rgba(192, 57, 43, 0.8); outline-offset: 2px; }
+.piece.last { outline: 2px dashed rgba(192, 57, 43, 0.9); outline-offset: 2px; }
+.last-sq {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+  box-sizing: border-box;
+}
+.last-sq.from { background: rgba(214, 168, 42, 0.42); }
+.last-sq.to { background: rgba(192, 57, 43, 0.28); box-shadow: inset 0 0 0 3px rgba(160, 36, 24, 0.95); }
+.piece.dead { opacity: 0.42; outline: 3px solid #7a1f1f; outline-offset: 2px; }
 .marker {
   position: absolute; width: 2.4%; height: 2.2%; border-radius: 50%;
   background: rgba(122, 31, 31, 0.78); transform: translate(-50%, -50%); z-index: 1; pointer-events: none;
@@ -264,6 +328,30 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   font-size: 13px; background: #fff8ea; border-radius: 10px;
 }
 .comment { min-height: 2em; margin: 0; font-size: 13px; color: #5c3317; }
+.chat-preview {
+  margin: 8px 0 0; padding: 10px 12px; background: #3d2b56; color: #f6ead3;
+  border-radius: 12px; font-size: 13px; line-height: 1.5;
+}
+.chat-preview strong { display: block; margin-bottom: 4px; letter-spacing: 0.08em; }
+.chat-preview p { margin: 0 0 4px; }
+.chat-preview .tiny { opacity: 0.8; color: #f1d08a; }
+.chat-box {
+  background: #3d2b56; color: #f6ead3; border-radius: 12px; padding: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.chat-head { display: flex; justify-content: space-between; align-items: baseline; }
+.chat-head strong { letter-spacing: 0.08em; }
+.chat-head span { font-size: 12px; opacity: 0.75; }
+.chat-log {
+  max-height: 180px; overflow: auto; font-size: 13px; line-height: 1.5; min-height: 4em;
+  background: rgba(0,0,0,0.18); border-radius: 8px; padding: 8px;
+}
+.chat-line { margin: 0 0 6px; }
+.chat-line .who { font-weight: 700; margin-right: 4px; color: #f1d08a; }
+.chat-line.user .who { color: #ead7b4; }
+.chat-line.thinking { opacity: 0.75; font-style: italic; }
+.chat-form { display: flex; gap: 6px; }
+.chat-form input { flex: 1; font-size: 13px; padding: 6px 8px; border: 1px solid #6b4d8a; border-radius: 8px; }
 .panel-actions { justify-content: flex-end; }
 .panel-actions button { min-width: 7.5em; }
 .share-row button { flex: 0 0 auto; min-width: 4.5em; }

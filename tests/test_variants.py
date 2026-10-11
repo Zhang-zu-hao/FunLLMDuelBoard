@@ -15,10 +15,11 @@ class TestCatalog(unittest.TestCase):
     def test_default_jieqi_first(self):
         modes = list_modes()
         self.assertEqual(modes[0]["id"], "jieqi")
-        self.assertEqual(public_meta()["name"], "FunnyAi对弈Of象棋")
-        self.assertEqual(public_meta()["title"], "FunnyAi对弈Of象棋 — ZZH")
+        self.assertEqual(public_meta()["name"], "LLMDB")
+        self.assertEqual(public_meta()["full_name"], "FunLLM Duel Board")
+        self.assertEqual(public_meta()["title"], "FunLLM Duel Board（LLMDB） author：ZZH")
         self.assertEqual(public_meta()["developer"], "ZZH")
-        self.assertEqual(public_meta()["github"], "https://github.com/Zhang-zu-hao/FunnyCChessAi")
+        self.assertEqual(public_meta()["github"], "https://github.com/Zhang-zu-hao/FunLLMDuelBoard")
         self.assertEqual(clamp_level("zzh"), 99)
         self.assertEqual(clamp_level(12), 10)
 

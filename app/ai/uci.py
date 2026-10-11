@@ -37,27 +37,35 @@ class UCIEngine:
     def _start(self) -> None:
         cwd = str(Path(self.path).parent)
         env = dict(os.environ)
-        self._proc = subprocess.Popen(
-            [self.path],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            universal_newlines=True,
-            cwd=cwd,
-            env=env,
-        )
-        threading.Thread(target=self._reader, daemon=True).start()
-        self._send("uci")
-        self._expect(("uciok",), 15)
-        self._send(f"setoption name Threads value {self.threads}")
-        self._send(f"setoption name Hash value {self.hash_mb}")
-        if self.eval_file:
-            self._send(f"setoption name EvalFile value {self.eval_file}")
-        self._send("ucinewgame")
-        self._send("isready")
-        self._expect(("readyok",), 30)
+        try:
+            self._proc = subprocess.Popen(
+                [self.path],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                universal_newlines=True,
+                cwd=cwd,
+                env=env,
+            )
+            threading.Thread(target=self._reader, daemon=True).start()
+            self._send("uci")
+            self._expect(("uciok",), 15)
+            self._send(f"setoption name Threads value {self.threads}")
+            self._send(f"setoption name Hash value {self.hash_mb}")
+            if self.eval_file:
+                self._send(f"setoption name EvalFile value {self.eval_file}")
+            self._send("ucinewgame")
+            self._send("isready")
+            self._expect(("readyok",), 30)
+        except Exception:
+            # A binary can exist but fail before the UCI handshake (for
+            # example, when its GLIBC requirement is newer than the host).
+            # Close both pipes here; otherwise every failed probe leaks file
+            # descriptors until the process exits.
+            self.quit()
+            raise
 
     def _reader(self) -> None:
         assert self._proc and self._proc.stdout

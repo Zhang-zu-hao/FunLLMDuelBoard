@@ -7,8 +7,9 @@ engines/pikafish.nnue
 engines/pikafish-jieqi
 engines/jieqi-net.nnue
 engines/cloudflared
+engines/stockfish
 engines/local/*.pt
-engines/local/*.pth
+engines/zzh/board-llm
 *.pt
 !engines/zzh/*.pt
 *.nnue
@@ -22,3 +23,9 @@ train/logs/
 dist/
 build/
 .DS_Store
+data/
+artifacts/
+runs/
+models/candidates/
+models/best/
+models/base/

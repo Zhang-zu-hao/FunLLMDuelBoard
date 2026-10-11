@@ -218,7 +218,16 @@ def fit_gpu(net, opt, scaler, buf, device, batch_size: int, deadline: float):
 def _save(net: PolicyNet, out: Path, mode: str, games: int):
     out.parent.mkdir(parents=True, exist_ok=True)
     cpu = {k: v.detach().float().cpu().half() for k, v in net.state_dict().items()}
-    torch.save({"model": cpu, "mode": mode, "arch": "resnet_from_to_v2", "net_cfg": net.cfg(), "games": games}, out)
+    torch.save({
+        "model": cpu,
+        "mode": mode,
+        "game_type": "xiangqi",
+        "board_shape": (10, 9),
+        "move_encoding": "iccs_from_to",
+        "arch": "resnet_from_to_v2",
+        "net_cfg": net.cfg(),
+        "games": games,
+    }, out)
     print(f"已保存 {out}  games={games}  size={out.stat().st_size/1e6:.1f}MB", flush=True)
 
 

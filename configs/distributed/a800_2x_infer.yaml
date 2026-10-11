@@ -1,0 +1,12 @@
+# 推理占用 GPU0 ~16GB 时，两卡 DDP LoRA 仍可同时训练
+world_size: 2
+precision: bf16
+lora: true
+fsdp: false
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+max_seq_len: 1536
+epochs: 2
+num_workers: 4
+comment: "GPU0 与推理共存；global_batch = 2 * 2 * 8 = 32"

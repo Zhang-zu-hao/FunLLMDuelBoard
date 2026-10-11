@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>FunnyAi对弈Of象棋 — ZZH</title>
-  <link rel="stylesheet" href="/static/style.css?v=20260909h" />
+  <title>FunLLM Duel Board（LLMDB）author：ZZH</title>
+  <link rel="stylesheet" href="/static/style.css?v=20260929-last" />
 </head>
 <body>
   <div id="app">
@@ -12,8 +12,8 @@
       <div class="brand">
         <span class="seal">弈</span>
         <div>
-          <h1>FunnyAi对弈Of象棋 <span class="brand-by">ZZH</span></h1>
-          <p class="sub">中国象棋多种衍生玩法 · 多引擎 AI · 在线对战</p>
+          <h1>LLMDB <span class="brand-by">FunLLM Duel Board · author：ZZH</span></h1>
+          <p class="sub">大模型对弈 · 强化学习 · 四棋多引擎在线对战</p>
         </div>
       </div>
       <div class="top-actions">
@@ -24,88 +24,106 @@
 
     <section id="lobby" class="lobby">
       <div class="lobby-card wide">
-        <p class="tagline">一个集<strong>中国象棋</strong>多种衍生玩法于一体、且内置多种 AI 引擎及模型的在线对战平台。</p>
+        <p class="tagline">支持<strong>中国象棋、国际象棋、围棋与五子棋</strong>，内置多种 AI 引擎及模型。</p>
         <div id="accessBox" class="access-box" hidden>
           <p><strong>局域网</strong>（SMBU同网段） <span id="lanLinkText">—</span></p>
           <p><strong>公网</strong>（局域网外只用这条） <a id="publicLink" href="#" target="_blank" rel="noopener">正在获取…</a></p>
         </div>
-        <h2>选择玩法</h2>
-        <p class="tiny center">点选玩法会弹出规则说明（含图示）</p>
-        <div class="mode-grid" id="modeGrid"></div>
-
-        <h2>选择对战方式</h2>
-        <p class="tiny center">点人机或机机后，在下方选引擎并开始对局（不用开在线房间）</p>
-        <div class="vs-grid">
-          <button type="button" class="vs-card" id="pickHumanAi" data-vs="ai">
-            <strong>人机对战</strong>
-            <span>你执一方，对面是 AI</span>
-          </button>
-          <button type="button" class="vs-card" id="pickAiAi" data-vs="aivsai">
-            <strong>机机对战</strong>
-            <span>双方都是引擎，旁观对局</span>
-          </button>
+        <div id="gameTypePanel">
+          <h2>选择棋种</h2>
+          <p class="tiny center">先选择棋种，再选择该棋种的玩法</p>
+          <div class="game-type-grid" id="gameTypeGrid"></div>
         </div>
 
-        <div id="setupWrap" class="setup-panel" hidden>
-          <p class="setup-title" id="setupTitle">对战选项</p>
-          <div class="form-row">
-            <label>你的名字 <input id="nick" maxlength="16" placeholder="棋友" /></label>
+        <div id="modePanel" hidden>
+          <div class="panel-heading">
+            <h2 id="modeHeading">选择玩法</h2>
+            <button type="button" id="btnBackGame" class="ghost dark-ghost">返回棋种</button>
           </div>
-          <div id="optsHuman" hidden>
+          <p class="tiny center">点选玩法会弹出规则说明（含图示）</p>
+          <div class="mode-grid" id="modeGrid"></div>
+        </div>
+
+        <div id="gameOptions" hidden>
+          <h2>选择对战方式</h2>
+          <p class="tiny center">点人机或机机后，在下方选引擎并开始对局（不用开在线房间）</p>
+          <div class="vs-grid">
+            <button type="button" class="vs-card" id="pickHumanAi" data-vs="ai">
+              <strong>人机对战</strong>
+              <span>你执一方，对面是 AI</span>
+            </button>
+            <button type="button" class="vs-card" id="pickAiAi" data-vs="aivsai">
+              <strong>机机对战</strong>
+              <span>双方都是引擎，旁观对局</span>
+            </button>
+          </div>
+
+          <div id="setupWrap" class="setup-panel" hidden>
+            <p class="setup-title" id="setupTitle">对战选项</p>
             <div class="form-row">
-              <label>执棋
-                <select id="color">
-                  <option value="w">红方先行</option>
-                  <option value="b">黑方</option>
-                </select>
-              </label>
-              <label>AI 引擎
-                <select id="aiHuman"></select>
-              </label>
-              <label>AI 强度
-                <select id="level"></select>
-              </label>
+              <label>你的名字 <input id="nick" maxlength="16" placeholder="棋友" /></label>
+            </div>
+            <div id="optsHuman" hidden>
+              <div class="form-row">
+                <label>执棋
+                  <select id="color">
+                    <option value="w">先手</option>
+                    <option value="b">后手</option>
+                  </select>
+                </label>
+                <label>AI 引擎
+                  <select id="aiHuman"></select>
+                </label>
+                <label>AI 强度
+                  <select id="level"></select>
+                </label>
+              </div>
+            </div>
+            <div id="optsAiAi" hidden>
+              <div class="form-row" id="aiMatchRow">
+                <label><span data-setup-side="w">红方</span> AI
+                  <select id="aiRed"></select>
+                </label>
+                <label><span data-setup-side="b">黑方</span> AI
+                  <select id="aiBlack"></select>
+                </label>
+                <label><span data-setup-side="w">红方</span>难度
+                  <select id="levelRed"></select>
+                </label>
+                <label><span data-setup-side="b">黑方</span>难度
+                  <select id="levelBlack"></select>
+                </label>
+              </div>
+              <p class="tiny">双方可选内置引擎或已上传的自训练权重。</p>
+              <div class="join-row">
+                <input id="aiFileName" readonly placeholder="未选择本地权重" />
+                <input id="aiFile" type="file" accept=".pt,.pth" hidden />
+                <button id="btnPickAi" type="button" class="gold">选择本地 AI</button>
+              </div>
+            </div>
+            <p id="engineHint" class="engine-hint">选择难度后，对局侧栏会显示引擎与参数</p>
+            <div id="llmChatPreview" class="chat-preview" hidden>
+              <strong>LLMDB棋语 · 边下边聊</strong>
+              <p>仅中国象棋 / 国际象棋 / 围棋 / 五子棋。开局后右侧对话窗：每步会说明自己执哪一方，你也可以问规则。</p>
+              <p class="tiny">变体（揭棋等）请用皮卡鱼或其它引擎。棋语权重还在加训。</p>
+            </div>
+            <div class="cta">
+              <button type="button" id="btnStart" class="primary wide">开始对局</button>
             </div>
           </div>
-          <div id="optsAiAi" hidden>
-            <div class="form-row" id="aiMatchRow">
-              <label>红方 AI
-                <select id="aiRed"></select>
-              </label>
-              <label>黑方 AI
-                <select id="aiBlack"></select>
-              </label>
-              <label>红方难度
-                <select id="levelRed"></select>
-              </label>
-              <label>黑方难度
-                <select id="levelBlack"></select>
-              </label>
-            </div>
-            <p class="tiny">双方可选内置引擎或已上传的自训练权重。</p>
-            <div class="join-row">
-              <input id="aiFileName" readonly placeholder="未选择本地权重" />
-              <input id="aiFile" type="file" accept=".pt,.pth" hidden />
-              <button id="btnPickAi" type="button" class="gold">选择本地 AI</button>
-            </div>
-          </div>
-          <p id="engineHint" class="engine-hint">选择难度后，对局侧栏会显示引擎与参数</p>
-          <div class="cta">
-            <button type="button" id="btnStart" class="primary wide">开始对局</button>
-          </div>
-        </div>
 
-        <details class="online-box">
-          <summary>在线房间（可选，跟真人联网才需要）</summary>
-          <p class="tiny">人机 / 机机直接点上方「开始对局」即可，不必创建房间。</p>
-          <div class="cta">
-            <button type="button" id="btnRoom" class="gold">创建在线房间</button>
-          </div>
-          <div class="join-row">
-            <input id="joinCode" maxlength="8" placeholder="房间号，如 K7M2PQ" />
-            <button type="button" id="btnJoin" class="gold">加入房间</button>
-          </div>
-        </details>
+          <details class="online-box">
+            <summary>在线房间（可选，跟真人联网才需要）</summary>
+            <p class="tiny">人机 / 机机直接点上方「开始对局」即可，不必创建房间。</p>
+            <div class="cta">
+              <button type="button" id="btnRoom" class="gold">创建在线房间</button>
+            </div>
+            <div class="join-row">
+              <input id="joinCode" maxlength="8" placeholder="房间号，如 K7M2PQ" />
+              <button type="button" id="btnJoin" class="gold">加入房间</button>
+            </div>
+          </details>
+        </div>
         <p id="lobbyHint" class="hint"></p>
         <footer class="oss">
           <span>开发者 <strong>ZZH</strong></span>
@@ -114,7 +132,7 @@
           <span class="dot-sep">·</span>
           <span>欢迎学习、对局与二次开发</span>
           <span class="dot-sep">·</span>
-          <a id="githubLink" href="https://github.com/Zhang-zu-hao/FunnyCChessAi" target="_blank" rel="noopener">GitHub</a>
+          <a id="githubLink" href="https://github.com/Zhang-zu-hao/FunLLMDuelBoard" target="_blank" rel="noopener">GitHub</a>
         </footer>
       </div>
     </section>
@@ -138,7 +156,7 @@
         <div class="seats">
           <div class="seat" data-color="w">
             <span class="dot red"></span>
-            <span>红方</span>
+            <span data-seat-label="w">红方</span>
             <strong id="seatW">—</strong>
             <button data-seat="w" data-kind="human">人</button>
             <button data-seat="w" data-kind="ai">AI</button>
@@ -146,7 +164,7 @@
           </div>
           <div class="seat" data-color="b">
             <span class="dot black"></span>
-            <span>黑方</span>
+            <span data-seat-label="b">黑方</span>
             <strong id="seatB">—</strong>
             <button data-seat="b" data-kind="human">人</button>
             <button data-seat="b" data-kind="ai">AI</button>
@@ -158,9 +176,25 @@
           <div id="pool"></div>
         </div>
         <p class="hint" id="phaseHint"></p>
+        <p class="hint" id="lastMove"></p>
         <button type="button" id="btnReady" class="gold" hidden>完成布阵</button>
+        <button type="button" id="btnPass" class="gold" hidden>停一手</button>
+        <button type="button" id="btnScore" class="gold" hidden>确认计分</button>
+        <button type="button" id="btnResumeScore" class="gold" hidden>继续对局</button>
+        <button type="button" id="btnClaimDraw" class="gold" hidden>申请和棋</button>
         <ol class="moves" id="moves"></ol>
         <p class="comment" id="comment"></p>
+        <div class="chat-box" id="chatBox" hidden>
+          <div class="chat-head">
+            <strong id="chatTitle">对弈大模型</strong>
+            <span>边下边聊</span>
+          </div>
+          <div class="chat-log" id="chatLog"></div>
+          <form class="chat-form" id="chatForm" autocomplete="off">
+            <input id="chatInput" maxlength="200" placeholder="问它这步什么意思、规则，或随便聊聊…" />
+            <button type="submit" class="gold">发送</button>
+          </form>
+        </div>
         <div class="panel-actions">
           <button type="button" id="btnResign" class="danger">认输</button>
           <button type="button" id="btnNew" class="gold">再来一局</button>
@@ -183,6 +217,6 @@
       <div id="pickBtns" class="pick-grid"></div>
     </div>
   </div>
-  <script src="/static/app.js?v=20260909h"></script>
+  <script src="/static/app.js?v=20260929-last"></script>
 </body>
 </html>

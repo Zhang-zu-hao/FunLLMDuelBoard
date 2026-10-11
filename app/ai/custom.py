@@ -27,7 +27,7 @@ class HttpModelEngine:
 
     def choose_move(self, req: MoveRequest) -> MoveResponse:
         if not self.url:
-            return MoveResponse(move="", engine=self.id, comment="未配置 XIANGQI_CUSTOM_AI_URL")
+            return MoveResponse(move="", engine=self.id, comment="未配置 LLMDB_CUSTOM_AI_URL")
         payload = {
             "mode": req.mode,
             "fen": req.fen,

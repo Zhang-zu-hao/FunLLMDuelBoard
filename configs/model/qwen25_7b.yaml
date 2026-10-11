@@ -1,0 +1,4 @@
+name: Qwen2.5-7B-Instruct
+revision: local
+max_seq_len: 2048
+note: 2×A800 主实验基座；路径由 BOARD_LLM_MODEL 或 train.paths.resolve_base_model 解析

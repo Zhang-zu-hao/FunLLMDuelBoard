@@ -51,7 +51,7 @@ class Tunnel:
 
     def start(self) -> str | None:
         if TUNNEL in ("off", "0", "false"):
-            print("公网隧道已关闭（--no-tunnel / XIANGQI_TUNNEL=off）", flush=True)
+            print("公网隧道已关闭（--no-tunnel / LLMDB_TUNNEL=off）", flush=True)
             if PUBLIC_URL:
                 print(f"使用固定公网地址：{PUBLIC_URL}", flush=True)
             return PUBLIC_URL or None
@@ -65,7 +65,7 @@ class Tunnel:
             return self._start_named(bin_path)
         if PUBLIC_URL:
             print(
-                f"已设置 XIANGQI_PUBLIC_URL={PUBLIC_URL}，不再开 trycloudflare 临时域名。",
+                f"已设置 LLMDB_PUBLIC_URL={PUBLIC_URL}，不再开 trycloudflare 临时域名。",
                 flush=True,
             )
             return PUBLIC_URL
@@ -108,7 +108,7 @@ class Tunnel:
             print(f"Named Tunnel 已连接，固定公网：{PUBLIC_URL}", flush=True)
             return PUBLIC_URL
         print(
-            "Named Tunnel 已启动，请设置 XIANGQI_PUBLIC_URL=https://你的域名 以便大厅显示固定地址。",
+            "Named Tunnel 已启动，请设置 LLMDB_PUBLIC_URL=https://你的域名 以便大厅显示固定地址。",
             flush=True,
         )
         return None

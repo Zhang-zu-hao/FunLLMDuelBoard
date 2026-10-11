@@ -1,0 +1,16 @@
+# 8×A800：7B LoRA 用 DDP；全参时把 lora=false 且 fsdp=true
+world_size: 8
+precision: bf16
+lora: true
+fsdp: false
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 2
+max_seq_len: 4096
+num_workers: 8
+distributed:
+  primary: ddp
+  sharding_strategy: full_shard
+  auto_wrap: transformer_block
+  activation_checkpointing: true
+  cpu_offload: false
+comment: "LoRA 默认 8 卡 DDP。全参：--lora 0 --fsdp 1，global_batch 约 8*8*2=128"

@@ -1,10 +1,22 @@
 (() => {
   const $ = (id) => document.getElementById(id);
+  const BRAND_NAME = "LLMDB";
+  const BRAND_FULL = "FunLLM Duel Board";
+  const BRAND_BY = "FunLLM Duel Board · author：ZZH";
+  const BRAND_TITLE = `${BRAND_FULL}（${BRAND_NAME}） author：ZZH`;
+  const LLM_NAME = "LLMDB棋语";
+  const LLM_MODES = new Set(["xiangqi", "chess", "go9", "go13", "go19", "gomoku15", "gomoku19"]);
   const lobby = $("lobby");
   const table = $("table");
   const boardEl = $("board");
   const statusEl = $("status");
   const commentEl = $("comment");
+  const chatLogEl = $("chatLog");
+  const chatForm = $("chatForm");
+  const chatInput = $("chatInput");
+  const chatBox = $("chatBox");
+  const llmChatPreview = $("llmChatPreview");
+  let chatGreeted = false;
   const movesEl = $("moves");
   const shareUrl = $("shareUrl");
   const roomMeta = $("roomMeta");
@@ -15,10 +27,14 @@
   const engineHint = $("engineHint");
   const tableEngine = $("tableEngine");
   const phaseHint = $("phaseHint");
+  const gameTypePanel = $("gameTypePanel");
+  const modePanel = $("modePanel");
+  const gameOptions = $("gameOptions");
 
   let catalog = null;
   let ws = null;
   let mode = "jieqi";
+  let gameType = "xiangqi";
   let state = null;
   let role = "spectator";
   let selected = null;
@@ -26,9 +42,13 @@
   let roomId = new URLSearchParams(location.search).get("room") || "";
   let pendingDest = null;
 
-  const FILES = "abcdefghi";
+  const FILES = "abcdefghijklmnopqrs";
   const SIM_NAMES = { r: "车", n: "马", c: "炮", a: "仕", b: "相", p: "兵" };
   const GUESS_NAMES = { k: "将帅", r: "车", n: "马", c: "炮", a: "仕", b: "相", p: "兵" };
+  const CHESS_SYMBOLS = {
+    K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
+    k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟",
+  };
 
   fetch("/api/modes")
     .then((r) => r.json())
@@ -38,6 +58,12 @@
     })
     .catch(() => buildLobby({
       default_mode: "jieqi",
+      game_types: [
+        { id: "xiangqi", name: "中国象棋", short: "揭棋、暗棋与多种象棋变体" },
+        { id: "chess", name: "国际象棋", short: "标准 8×8 国际象棋" },
+        { id: "go", name: "围棋", short: "9、13、19 路中国数子规则" },
+        { id: "gomoku", name: "五子棋", short: "15、19 路无禁手五子棋" },
+      ],
       modes: [
         { id: "jieqi", name: "揭棋", short: "默认玩法", rules: ["将帅明放，其余扣放，走子翻开。"], rules_title: "揭棋", diagram: "start-dark" },
         { id: "xiangqi", name: "中国象棋", short: "传统规则", rules: ["红先黑后。"], rules_title: "中国象棋", diagram: "start-full" },
@@ -46,23 +72,27 @@
     }));
 
   function buildLobby(meta) {
-    const grid = $("modeGrid");
-    grid.innerHTML = "";
-    (meta.modes || []).forEach((m, i) => {
-      const btn = document.createElement("button");
-      btn.className = "mode-card" + (m.id === "jieqi" ? " jieqi" : "") + (m.group === "imbalance" ? " imbalance" : "");
-      if ((meta.default_mode || "jieqi") === m.id || (!meta.default_mode && i === 0)) btn.classList.add("active");
-      btn.dataset.mode = m.id;
-      btn.innerHTML = `<strong>${m.name}</strong><span>${m.short || ""}</span>`;
-      btn.onclick = () => selectMode(m);
-      grid.appendChild(btn);
-    });
+    renderGameTypes(meta.game_types || []);
     mode = meta.default_mode || "jieqi";
-    document.title = meta.title || `${meta.name || "FunnyAi对弈Of象棋"} — ${meta.developer || "ZZH"}`;
+    const initial = (meta.modes || []).find((m) => m.id === mode);
+    gameType = (initial && initial.game_type) || "xiangqi";
+    updateSetupSideLabels();
+    renderModes(gameType, meta.modes || []);
+    if (roomId) {
+      gameTypePanel.hidden = true;
+      modePanel.hidden = true;
+      gameOptions.hidden = true;
+    } else {
+      gameTypePanel.hidden = false;
+      modePanel.hidden = true;
+      gameOptions.hidden = true;
+    }
+    // Keep the visible brand stable while older running servers still return
+    // the previous catalog metadata from their in-memory process.
+    document.title = BRAND_TITLE;
     const h1 = document.querySelector(".brand h1");
-    if (h1 && meta.name) {
-      const by = meta.developer || "ZZH";
-      h1.innerHTML = `${meta.name} <span class="brand-by">${by}</span>`;
+    if (h1) {
+      h1.innerHTML = `${BRAND_NAME} <span class="brand-by">${BRAND_BY}</span>`;
     }
     if (meta.github) {
       const gl = document.getElementById("githubLink");
@@ -79,6 +109,67 @@
     loadAis(mode);
     loadAccess();
   }
+
+  function renderGameTypes(types) {
+    const grid = $("gameTypeGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    (types || []).forEach((t) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "game-type-card";
+      btn.dataset.gameType = t.id;
+      btn.innerHTML = `<strong>${t.name}</strong><span>${t.short || ""}</span>`;
+      btn.onclick = () => selectGameType(t.id);
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderModes(type, modes) {
+    const grid = $("modeGrid");
+    if (!grid) return;
+    const list = (modes || []).filter((m) => (m.game_type || "xiangqi") === type);
+    grid.innerHTML = "";
+    list.forEach((m, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mode-card" + (m.id === "jieqi" ? " jieqi" : "") + (m.group === "imbalance" ? " imbalance" : "");
+      if (m.id === mode || (!mode && i === 0)) btn.classList.add("active");
+      btn.dataset.mode = m.id;
+      btn.innerHTML = `<strong>${m.name}</strong><span>${m.short || ""}</span>`;
+      btn.onclick = () => selectMode(m);
+      grid.appendChild(btn);
+    });
+    if (!list.some((m) => m.id === mode) && list[0]) {
+      mode = list[0].id;
+      grid.querySelector(`[data-mode="${mode}"]`)?.classList.add("active");
+    }
+    const title = (catalog && (catalog.game_types || []).find((t) => t.id === type))?.name || type;
+    $("modeHeading").textContent = `${title}：选择玩法`;
+  }
+
+  function selectGameType(type) {
+    gameType = type;
+    updateSetupSideLabels();
+    modePanel.hidden = false;
+    gameTypePanel.hidden = true;
+    gameOptions.hidden = false;
+    renderModes(type, catalog && catalog.modes);
+    const modes = (catalog && catalog.modes || []).filter((m) => (m.game_type || "xiangqi") === type);
+    if (modes[0]) selectMode(modes[0], true);
+    try {
+      history.pushState({ gameType: type }, "", `?game=${encodeURIComponent(type)}`);
+    } catch (_) {}
+  }
+
+  $("btnBackGame").onclick = () => {
+    gameTypePanel.hidden = false;
+    modePanel.hidden = true;
+    gameOptions.hidden = true;
+    $("setupWrap").hidden = true;
+    battleType = "";
+    document.querySelectorAll(".vs-card").forEach((b) => b.classList.remove("active"));
+  };
 
   function loadAccess() {
     fetch("/api/info")
@@ -122,14 +213,24 @@
       .then((r) => r.json())
       .then((data) => {
         const ids = (data.engines || []).map((e) => e.id);
-        const pick = (...cands) => cands.find((id) => ids.includes(id)) || "auto";
-        fillEngineSelect($("aiHuman"), data.engines, pick("selftrain", "pikafish", "variant-search", "heuristic"));
-        fillEngineSelect($("aiRed"), data.engines, pick("selftrain", "variant-search", "heuristic"));
-        fillEngineSelect($("aiBlack"), data.engines, pick("pikafish", "variant-search", "heuristic"));
+        const available = new Set((data.engines || []).filter((e) => e.available).map((e) => e.id));
+        const pick = (...cands) => cands.find((id) => ids.includes(id) && available.has(id)) || ids.find((id) => available.has(id)) || "auto";
+        const llmFirst = LLM_MODES.has(mode) ? ["board-llm"] : [];
+        fillEngineSelect($("aiHuman"), data.engines, pick(...llmFirst, "selftrain", "pikafish", "variant-search", "heuristic"));
+        fillEngineSelect($("aiRed"), data.engines, pick(...llmFirst, "selftrain", "variant-search", "heuristic"));
+        fillEngineSelect($("aiBlack"), data.engines, pick(...llmFirst, "pikafish", "variant-search", "heuristic"));
         document.querySelectorAll(".seat-engine").forEach((sel) => {
           const cur = sel.value;
           fillEngineSelect(sel, data.engines, cur || "auto");
         });
+        ["aiHuman", "aiRed", "aiBlack"].forEach((id) => {
+          const sel = $(id);
+          if (sel && !sel.dataset.llmBound) {
+            sel.dataset.llmBound = "1";
+            sel.addEventListener("change", syncLlmPreview);
+          }
+        });
+        syncLlmPreview();
       })
       .catch(() => {});
   }
@@ -143,14 +244,133 @@
     auto.textContent = "自动";
     sel.appendChild(auto);
     (engines || []).forEach((e) => {
-      if (!e.available && e.kind !== "selftrain") return;
+      if (!e.available && e.kind !== "selftrain" && e.kind !== "board-llm" && e.kind !== "base-llm") return;
       const o = document.createElement("option");
       o.value = e.id;
       o.textContent = e.name + (e.available ? "" : "（未接入）");
       sel.appendChild(o);
     });
     const ids = [...sel.options].map((o) => o.value);
-    sel.value = ids.includes(keep) ? keep : (ids.includes("selftrain") ? "selftrain" : "auto");
+    sel.value = ids.includes(keep) ? keep : (ids.includes("board-llm") ? "board-llm" : (ids.includes("selftrain") ? "selftrain" : "auto"));
+  }
+
+  function isBoardLlm(id) {
+    return String(id || "").toLowerCase() === "board-llm";
+  }
+
+  function isPlaySft(id) {
+    return String(id || "").toLowerCase().startsWith("play-sft:");
+  }
+
+  function isBaseLlm(id) {
+    return ["base-llm", "base-llm-direct", "基础模型", "未微调模型", "raw-llm"]
+      .includes(String(id || "").toLowerCase());
+  }
+
+  function lobbyUsesBoardLlm() {
+    if (!LLM_MODES.has(mode)) return false;
+    if (battleType === "ai") return isBoardLlm($("aiHuman") && $("aiHuman").value);
+    if (battleType === "aivsai") {
+      return isBoardLlm($("aiRed") && $("aiRed").value) || isBoardLlm($("aiBlack") && $("aiBlack").value);
+    }
+    return false;
+  }
+
+  function selectedChatEngineName() {
+    const ids = [];
+    if (battleType === "ai") ids.push($("aiHuman") && $("aiHuman").value);
+    if (battleType === "aivsai") {
+      ids.push($("aiRed") && $("aiRed").value, $("aiBlack") && $("aiBlack").value);
+    }
+    return ids.some(isBaseLlm) ? "基础大模型（未微调）" : LLM_NAME;
+  }
+
+  function lobbyUsesChatLlm() {
+    if (!LLM_MODES.has(mode)) return false;
+    if (battleType === "ai") {
+      return isBoardLlm($("aiHuman") && $("aiHuman").value) ||
+        isBaseLlm($("aiHuman") && $("aiHuman").value) ||
+        isPlaySft($("aiHuman") && $("aiHuman").value);
+    }
+    if (battleType === "aivsai") {
+      return isBoardLlm($("aiRed") && $("aiRed").value) ||
+        isBoardLlm($("aiBlack") && $("aiBlack").value) ||
+        isBaseLlm($("aiRed") && $("aiRed").value) ||
+        isBaseLlm($("aiBlack") && $("aiBlack").value) ||
+        isPlaySft($("aiRed") && $("aiRed").value) ||
+        isPlaySft($("aiBlack") && $("aiBlack").value);
+    }
+    return false;
+  }
+
+  function gameUsesBoardLlm() {
+    if (!state || !state.seats) return false;
+    return ["w", "b"].some((c) => {
+      const seat = state.seats[c];
+      return seat && seat.kind === "ai" && isBoardLlm(seat.engine_id);
+    });
+  }
+
+  function gameUsesChatLlm() {
+    if (!state || !state.seats) return false;
+    return ["w", "b"].some((c) => {
+      const seat = state.seats[c];
+      return seat && seat.kind === "ai" &&
+        (isBoardLlm(seat.engine_id) || isBaseLlm(seat.engine_id) || isPlaySft(seat.engine_id));
+    });
+  }
+
+  function syncLlmPreview() {
+    if (llmChatPreview) {
+      llmChatPreview.hidden = !lobbyUsesChatLlm();
+      const heading = llmChatPreview.querySelector("strong");
+      if (heading) heading.textContent = selectedChatEngineName() + " · 边下边聊";
+      const note = llmChatPreview.querySelector("p.tiny");
+      if (note && selectedChatEngineName().startsWith("基础")) {
+        note.textContent = "基础模型未做棋类微调，服务器仍会校验合法着法；本地加载默认使用 CPU。";
+      }
+    }
+    if (engineHint && lobbyUsesBoardLlm()) {
+      engineHint.textContent = "已选 LLMDB棋语：开局后会一边走棋一边说话，并说明自己执哪一方。";
+    } else if (engineHint && lobbyUsesChatLlm()) {
+      engineHint.textContent = "已选基础大模型：未做棋类微调，开局后会按棋盘和合法着法直接对弈。";
+    }
+  }
+
+  function syncChatBox() {
+    if (!chatBox) return;
+    const on = !table.hidden && gameUsesChatLlm();
+    chatBox.hidden = !on;
+    const title = $("chatTitle");
+    if (title && state && state.seats) {
+      const hasBase = ["w", "b"].some((c) => {
+        const seat = state.seats[c];
+        return seat && seat.kind === "ai" && isBaseLlm(seat.engine_id);
+      });
+      title.textContent = hasBase ? "基础大模型" : LLM_NAME;
+    }
+    if (on && !chatGreeted) {
+      chatGreeted = true;
+      appendChat("ai", title ? title.textContent : LLM_NAME, "可以边下棋边跟我说话。问规则、问我执哪一方、问这步什么意思都可以。");
+    }
+  }
+
+  function setChatThinking(on) {
+    if (!chatLogEl) return;
+    let el = $("chatThinking");
+    if (on) {
+      syncChatBox();
+      if (!el) {
+        el = document.createElement("p");
+        el.id = "chatThinking";
+        el.className = "chat-line ai thinking";
+        el.textContent = (($("chatTitle") && $("chatTitle").textContent) || LLM_NAME) + "正在想…";
+        chatLogEl.appendChild(el);
+      }
+      chatLogEl.scrollTop = chatLogEl.scrollHeight;
+    } else if (el) {
+      el.remove();
+    }
   }
 
   function selectMode(m) {
@@ -176,7 +396,8 @@
       })
       .catch(() => {
         engineHint.textContent = `${name} · 难度 ${lv === 99 ? "自训练" : lv}`;
-      });
+      })
+      .finally(() => syncLlmPreview());
   }
 
   function showRules(m) {
@@ -294,6 +515,13 @@
   }
 
   function diagramHtml(kind, id) {
+    if (kind === "chess") {
+      return `<div class="rule-board-wrap"><div class="rule-board rule-chess">${ruleSvg(8, 8, false, false)}</div></div><p class="tiny">标准 8×8 棋盘，白方在下、白方先行</p>`;
+    }
+    if (kind === "go" || kind === "gomoku") {
+      const size = Number(String(id).match(/(9|13|15|19)$/)?.[1] || (kind === "go" ? 19 : 15));
+      return `<div class="rule-board-wrap"><div class="rule-board rule-intersections">${ruleSvg(size, size, false, false)}</div></div><p class="tiny">${size}×${size} 交叉点棋盘</p>`;
+    }
     const anqi = id === "anqi" || kind === "anqi";
     const files = anqi ? 8 : 9;
     const ranks = anqi ? 4 : 10;
@@ -398,7 +626,21 @@
   $("btnLobby").onclick = () => (location.href = location.pathname);
   $("btnResign").onclick = () => send({ type: "resign" });
   $("btnNew").onclick = () => send({ type: "new_game", mode: (state && state.mode) || mode });
+  if (chatForm) {
+    chatForm.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      if (!gameUsesChatLlm()) return;
+      const text = (chatInput && chatInput.value || "").trim();
+      if (!text) return;
+      send({ type: "chat", text });
+      chatInput.value = "";
+    });
+  }
   $("btnReady").onclick = () => send({ type: "move", iccs: "ready" });
+  $("btnPass").onclick = () => sendMove("pass");
+  $("btnScore").onclick = () => sendMove("score");
+  $("btnResumeScore").onclick = () => sendMove("resume");
+  $("btnClaimDraw").onclick = () => sendMove("claim_draw");
   document.querySelectorAll(".seat button").forEach((btn) => {
     btn.onclick = () => send({ type: "seat", color: btn.dataset.seat, kind: btn.dataset.kind });
   });
@@ -428,7 +670,7 @@
         type: "create",
         mode,
         vs,
-        color: ($("color") && $("color").value) || "w",
+        color: selectedSeatColor(),
         level: Number(($("level") && $("level").value) || 5),
         name: nick(),
         engine: "auto",
@@ -456,7 +698,7 @@
       type: "join",
       room: code.toUpperCase(),
       name: nick(),
-      color: ($("color") && $("color").value) || "w",
+      color: selectedSeatColor(),
     }));
   }
 
@@ -508,10 +750,31 @@
         applyState(msg);
         return;
       }
+      if (msg.type === "ai_thinking") {
+        setChatThinking(true);
+        return;
+      }
       if (msg.type === "ai_comment") {
-        const who = msg.side === "b" ? "黑" : "红";
+        setChatThinking(false);
+        const names = msg.game_type === "xiangqi" ? { w: "红方", b: "黑方" } : { w: "白方", b: "黑方" };
+        const who = msg.side === "b" ? names.b : names.w;
         const name = msg.engine_name || msg.engine;
         commentEl.textContent = `${who}/${name}${msg.fallback ? "（兜底）" : ""}：${msg.comment || msg.move}`;
+        if ((msg.engine === "board-llm" || isBoardLlm(msg.engine) ||
+          msg.engine === "base-llm" || isBaseLlm(msg.engine)) && msg.comment) {
+          appendChat("ai", name || LLM_NAME, msg.comment);
+        }
+        return;
+      }
+      if (msg.type === "chat") {
+        if (msg.from === "ai") {
+          setChatThinking(false);
+          appendChat("ai", msg.name || LLM_NAME, msg.text);
+        } else {
+          appendChat("user", msg.name || "棋友", msg.text);
+          if (gameUsesBoardLlm()) setChatThinking(true);
+        }
+        return;
       }
     };
   }
@@ -521,11 +784,38 @@
     showTable();
     try {
       render();
+      if (Array.isArray(msg.chat_log) && msg.chat_log.length) {
+        renderChatLog(msg.chat_log);
+        chatGreeted = true;
+      } else if (Array.isArray(msg.chat_log) && !(msg.history && msg.history.length)) {
+        if (chatLogEl) chatLogEl.innerHTML = "";
+        chatGreeted = false;
+      }
+      syncChatBox();
     } catch (err) {
       statusEl.textContent = statusText() || "对局进行中";
       commentEl.textContent = "局面刷新出错，请再来一局或刷新";
       console.error(err);
     }
+  }
+
+  function appendChat(kind, who, text) {
+    if (!chatLogEl || !text) return;
+    const p = document.createElement("p");
+    p.className = "chat-line " + (kind === "ai" ? "ai" : "user");
+    const w = document.createElement("span");
+    w.className = "who";
+    w.textContent = who + "：";
+    p.appendChild(w);
+    p.appendChild(document.createTextNode(text));
+    chatLogEl.appendChild(p);
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  }
+
+  function renderChatLog(items) {
+    if (!chatLogEl) return;
+    chatLogEl.innerHTML = "";
+    (items || []).forEach((m) => appendChat(m.from === "ai" ? "ai" : "user", m.name || (m.from === "ai" ? LLM_NAME : "棋友"), m.text));
   }
 
   function send(obj) {
@@ -583,16 +873,38 @@
 
   function boardSpec() {
     const b = (state && state.board) || { files: 9, ranks: 10 };
-    return { files: b.files || 9, ranks: b.ranks || 10, river: b.river !== false, palace: b.palace !== false };
+    return {
+      files: b.files || 9,
+      ranks: b.ranks || 10,
+      river: b.river !== false,
+      palace: b.palace !== false,
+      kind: b.kind || ((state && state.game_type) || "xiangqi"),
+    };
   }
 
   function iccsOf(f, r) {
-    return FILES[f] + r;
+    // 国际象棋着法是 UCI，行号从 1 开始；其余棋种与内部坐标一样从 0 开始。
+    const rank = boardSpec().kind === "chess" ? r + 1 : r;
+    return FILES[f] + rank;
+  }
+
+  function squareCoord(sq) {
+    const text = String(sq || "");
+    const file = FILES.indexOf(text[0]);
+    const digits = (text.slice(1).match(/^\d+/) || [""])[0];
+    let rank = digits === "" ? NaN : Number(digits);
+    if (boardSpec().kind === "chess") rank -= 1;
+    return [file, rank];
   }
 
   function canMove() {
     if (!state || state.over) return false;
-    const seat = state.seats[state.side];
+    if (state.game_type === "go" && state.phase === "scoring") {
+      const playerSeat = state.seats && state.seats[role];
+      return (role === "w" || role === "b") && playerSeat && playerSeat.kind === "human" && playerSeat.occupied;
+    }
+    const seat = state.seats && state.seats[state.side];
+    if (!seat) return false;
     if (seat.kind === "ai") return false;
     if (role === state.side) return true;
     if (!seat.occupied) return true;
@@ -608,35 +920,45 @@
     modeBadge.className = "badge " + (mode === "jieqi" ? "jieqi" : "xiangqi");
     boardEl.classList.toggle("jieqi-board", mode === "jieqi" || mode === "zhencha");
     boardEl.classList.toggle("board-anqi", spec.ranks === 4);
-    boardEl.style.aspectRatio = `${spec.files} / ${spec.ranks + 0.15}`;
+    boardEl.classList.toggle("board-chess", spec.kind === "chess");
+    boardEl.classList.toggle("board-go", spec.kind === "go");
+    boardEl.classList.toggle("board-gomoku", spec.kind === "gomoku");
+    boardEl.style.aspectRatio = `${spec.files} / ${spec.ranks + (spec.kind === "xiangqi" ? 0.15 : 0)}`;
     flipped = role === "b";
     selected = selected;
     drawBoard();
     drawPieces();
     $("seatW").textContent = labelSeat(state.seats.w);
     $("seatB").textContent = labelSeat(state.seats.b);
+    const sideNames = sideLabels();
+    document.querySelectorAll("[data-seat-label='w']").forEach((el) => { el.textContent = sideNames.w; });
+    document.querySelectorAll("[data-seat-label='b']").forEach((el) => { el.textContent = sideNames.b; });
     syncSeatEngine("w");
     syncSeatEngine("b");
     fillShare(state.room, state.share_url, state.lan_share_url);
     roomMeta.textContent = `房间 ${state.room} · 在线 ${state.viewers} · 你是${roleText(role)}`;
     statusEl.textContent = statusText();
-    if (state.ai_profile) {
-      const p = state.ai_profile;
-      tableEngine.textContent = `${p.label} · ${p.engine} · ${p.params}`;
-    }
+    updateTableEngine();
     movesEl.innerHTML = "";
     (state.history || []).forEach((mv, i) => {
       const li = document.createElement("li");
-      li.textContent = `${i % 2 === 0 ? "红" : "黑"} ${mv}`;
+      li.textContent = `${i % 2 === 0 ? sideNames.w : sideNames.b} ${mv}`;
       movesEl.appendChild(li);
     });
     movesEl.scrollTop = movesEl.scrollHeight;
     if (state.pool) {
       poolBox.hidden = false;
-      poolEl.textContent = `红 ${fmtPool(state.pool.w)}  |  黑 ${fmtPool(state.pool.b)}`;
+      poolEl.textContent = `${sideNames.w} ${fmtPool(state.pool.w)}  |  ${sideNames.b} ${fmtPool(state.pool.b)}`;
     } else poolBox.hidden = true;
     phaseHint.textContent = state.hint || "";
+    const lastMoveEl = $("lastMove");
+    if (lastMoveEl) lastMoveEl.textContent = formatLastMove();
     $("btnReady").hidden = !(state.phase === "setup" && canMove());
+    $("btnPass").hidden = spec.kind !== "go" || state.phase !== "play" || !canMove();
+    $("btnScore").hidden = spec.kind !== "go" || state.phase !== "scoring" || !canMove();
+    $("btnResumeScore").hidden = spec.kind !== "go" || state.phase !== "scoring" || !canMove();
+    $("btnClaimDraw").hidden = spec.kind !== "chess" || !state.draw_claimable || !canMove();
+    syncChatBox();
     if (state.banner) commentEl.textContent = state.banner;
     if (state.last_event && state.last_event.flip) {
       const n = (state.names || {})[state.last_event.flip] || state.last_event.flip;
@@ -664,26 +986,97 @@
     return seat.occupied ? seat.name : "空位/本机可走";
   }
 
+  function engineName(seat) {
+    if (!seat) return "未知引擎";
+    const hit = (state.engines || []).find((item) => item.id === seat.engine_id);
+    return hit ? hit.name : (seat.name || seat.engine_id || "自动");
+  }
+
+  function engineLevel(seat) {
+    if (!seat) return "";
+    return seat.level === 99 ? "自训练" : (seat.level ? `难度 ${seat.level}` : "自动");
+  }
+
+  function engineSummary(color) {
+    const seat = state.seats && state.seats[color];
+    const label = sideLabels()[color];
+    if (!seat) return `${label} 未知`;
+    if (seat.kind !== "ai") return `${label} 真人`;
+    return `${label} ${engineName(seat)} · ${engineLevel(seat)}`;
+  }
+
+  function updateTableEngine() {
+    if (!tableEngine || !state || !state.seats) return;
+    const w = state.seats.w;
+    const b = state.seats.b;
+    const bothAi = w && b && w.kind === "ai" && b.kind === "ai";
+    const current = state.seats[state.side];
+    const currentLabel = sideLabels()[state.side] || state.side;
+    if (bothAi) {
+      tableEngine.textContent = `机机对战 · ${engineSummary("w")}；${engineSummary("b")} · 当前：${currentLabel} AI 思考中`;
+      return;
+    }
+    const aiColor = w && w.kind === "ai" ? "w" : b && b.kind === "ai" ? "b" : "";
+    if (aiColor) {
+      tableEngine.textContent = `人机对战 · ${engineSummary(aiColor)}${current && current.kind === "ai" ? " · 正在思考" : ""}`;
+      return;
+    }
+    tableEngine.textContent = `双人对战 · 当前：${currentLabel}`;
+  }
+
   function roleText(r) {
-    if (r === "w") return "红方";
-    if (r === "b") return "黑方";
+    if (r === "w") return sideLabels().w;
+    if (r === "b") return sideLabels().b;
     return "观战";
+  }
+
+  function sideLabels() {
+    return state && state.game_type === "xiangqi" ? { w: "红方", b: "黑方" } : { w: "白方", b: "黑方" };
+  }
+
+  function lobbySideLabels() {
+    return gameType === "xiangqi" ? { w: "红方", b: "黑方" } : { w: "白方", b: "黑方" };
+  }
+
+  function updateSetupSideLabels() {
+    const names = lobbySideLabels();
+    document.querySelectorAll("[data-setup-side='w']").forEach((el) => { el.textContent = names.w; });
+    document.querySelectorAll("[data-setup-side='b']").forEach((el) => { el.textContent = names.b; });
+  }
+
+  function firstSide() {
+    return gameType === "go" || gameType === "gomoku" ? "b" : "w";
+  }
+
+  function selectedSeatColor() {
+    const first = firstSide();
+    return $("color").value === "w" ? first : (first === "w" ? "b" : "w");
   }
 
   function statusText() {
     if (!state) return "正在载入局面…";
     if (state.over) {
       if (state.winner === "draw") return "和棋";
-      return (state.winner === "w" ? "红方" : "黑方") + "胜";
+      return (state.winner === "w" ? sideLabels().w : sideLabels().b) + "胜";
     }
     if (state.phase === "setup") return "布阵阶段";
     if (state.phase === "first-flip") return "先手翻子定色";
-    const turn = state.side === "w" ? "红方" : "黑方";
+    if (state.phase === "scoring") return "计分阶段：标记死子后确认";
+    const turn = state.side === "w" ? sideLabels().w : sideLabels().b;
     const chk = state.check ? "（将军）" : "";
     const extra = state.actions_left > 1 ? `（本回合余 ${state.actions_left} 步）` : "";
     const seat = state.seats && state.seats[state.side];
-    const who = seat && seat.kind === "ai" ? "AI 思考中" : "行棋";
-    return `${turn}${who}${chk}${extra}`;
+    let who = "等待行棋";
+    if (seat && seat.kind === "ai") {
+      who = "AI 思考中";
+    } else if (role === state.side) {
+      who = "请行棋";
+    } else if (seat && !seat.occupied) {
+      who = "等待加入";
+    } else if (role !== "spectator") {
+      who = "等待对手";
+    }
+    return `${turn} · ${who}${chk}${extra}`;
   }
 
   function fmtPool(p) {
@@ -727,6 +1120,19 @@
       for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
       svg.appendChild(el);
     };
+    if (spec.kind === "chess") {
+      for (let r = 0; r < ranks; r++) {
+        for (let f = 0; f < files; f++) {
+          const v = vis(f, r);
+          // Color the square after the perspective transform.  Using the
+          // source coordinates makes a black-side board have the wrong
+          // checkerboard parity.
+          add("rect", { x: v.x, y: v.y, width: 1, height: 1, fill: (v.x + v.y) % 2 ? "#b58863" : "#f0d9b5" });
+        }
+      }
+      boardEl.appendChild(svg);
+      return;
+    }
     const line = (f1, r1, f2, r2, w = 0.04) => {
       const a = pt(f1, r1), b = pt(f2, r2);
       add("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#5c3317", "stroke-width": w });
@@ -770,28 +1176,76 @@
   function destsFrom(sel) {
     const map = {};
     legalKeys().forEach((mv) => {
-      const core = mv.split(":")[0];
-      if (core.slice(0, 2) !== sel) return;
-      const dest = core.slice(2, 4);
+      const [from, dest] = moveParts(mv);
+      if (from !== sel) return;
       (map[dest] || (map[dest] = [])).push(mv);
     });
     return map;
   }
 
+  function formatLastMove() {
+    const raw = String((state && state.last_move) || "");
+    const [from, to] = lastMoveSquares(raw);
+    if (from && to && from !== to) return `上一手 ${from} → ${to}`;
+    if (to) return `上一手 ${to}`;
+    if (raw) return `上一手 ${raw}`;
+    return "";
+  }
+
+  function lastMoveSquares(raw) {
+    const core = String(raw || "").split(":")[0];
+    if (!core || ["pass", "score", "resume", "ready", "claim_draw", "resign"].includes(core)) {
+      return [null, null];
+    }
+    if (core.startsWith("toggle") || core.startsWith("dead") || core.startsWith("guess")) {
+      return [null, null];
+    }
+    return moveParts(core);
+  }
+
+  function drawLastMove() {
+    const spec = boardSpec();
+    const [from, to] = lastMoveSquares(state.last_move || "");
+    const marks = [];
+    if (from && to && from === to) marks.push(["to", to]);
+    else {
+      if (from) marks.push(["from", from]);
+      if (to && to !== from) marks.push(["to", to]);
+    }
+    marks.forEach(([kind, sq]) => {
+      const [f, r] = squareCoord(sq);
+      if (f < 0 || Number.isNaN(r) || f >= spec.files || r >= spec.ranks || r < 0) return;
+      const el = document.createElement("div");
+      el.className = "last-sq " + kind;
+      el.style.cssText = posStyle(f, r);
+      el.style.width = `${100 / spec.files}%`;
+      el.style.height = `${100 / spec.ranks}%`;
+      boardEl.appendChild(el);
+    });
+  }
+
   function drawPieces() {
     const spec = boardSpec();
-    const last = (state.last_move || "").split(":")[0];
-    const from = last.slice(0, 2);
-    const to = last.slice(2, 4);
+    drawLastMove();
+    const [from, to] = lastMoveSquares(state.last_move || "");
     (state.pieces || []).forEach((p) => {
       const el = document.createElement("div");
       const color = p.color === "w" ? "red" : "black";
-      el.className = `piece ${color}${p.dark ? " dark" : ""}${p.super ? " super" : ""}`;
-      if (!p.dark) el.textContent = p.name;
+      el.className = `piece ${color}${p.dark ? " dark" : ""}${p.super ? " super" : ""}${p.dead ? " dead" : ""}`;
+      if (!p.dark && spec.kind !== "go" && spec.kind !== "gomoku") {
+        el.textContent = spec.kind === "chess" ? (CHESS_SYMBOLS[p.code] || p.name) : p.name;
+      }
       el.style.cssText = posStyle(p.file, p.rank);
       if (spec.ranks === 4) {
         el.style.width = "11.5%";
         el.style.height = "22%";
+      } else if (spec.kind === "go" || spec.kind === "gomoku") {
+        const diameter = Math.min(10.4, 78 / spec.files);
+        el.style.width = `${diameter}%`;
+        el.style.height = `${diameter * spec.files / spec.ranks}%`;
+      } else if (spec.kind === "chess") {
+        el.style.width = "11.5%";
+        el.style.height = "11.5%";
       }
       const sq = iccsOf(p.file, p.rank);
       if (selected && selected === sq) el.classList.add("selected");
@@ -805,8 +1259,8 @@
     if (selected) {
       const dmap = destsFrom(selected);
       Object.keys(dmap).forEach((dest) => {
-        const f = FILES.indexOf(dest[0]);
-        const r = Number(dest.slice(1));
+        const [f, r] = squareCoord(dest);
+        if (f < 0 || Number.isNaN(r)) return;
         const mark = document.createElement("div");
         const occ = (state.pieces || []).some((p) => p.file === f && p.rank === r);
         mark.className = "marker" + (occ ? " cap" : "");
@@ -835,6 +1289,11 @@
   function onClickSquare(file, rank) {
     if (!canMove()) return;
     const sq = iccsOf(file, rank);
+    if (state.phase === "scoring" && boardSpec().kind === "go") {
+      const deadMove = `dead:${sq}`;
+      if ((state.legal || []).includes(deadMove)) sendMove(deadMove);
+      return;
+    }
     if (state.phase === "setup") {
       const tog = `toggle:${sq}`;
       if ((state.legal || []).includes(tog)) {
@@ -843,7 +1302,7 @@
       }
       return;
     }
-    const flipMv = sq + sq;
+    const flipMv = pointMove(sq);
     const legal = state.legal || [];
     if (!selected && legal.some((m) => m.split(":")[0] === flipMv)) {
       send({ type: "move", iccs: flipMv });
@@ -880,7 +1339,45 @@
     beep();
   }
 
+  function filesForBoard() {
+    return "abcdefghijklmnopqrs";
+  }
+
+  function pointMove(sq) {
+    const kind = boardSpec().kind;
+    return kind === "go" || kind === "gomoku" ? `${sq}-${sq}` : sq + sq;
+  }
+
+  function moveParts(move) {
+    const core = String(move || "").split(":")[0];
+    if (core.includes("-")) {
+      const p = core.split("-");
+      return [p[0] || "", p[1] || ""];
+    }
+    return [core.slice(0, 2), core.slice(2, 4)];
+  }
+
   function pickMove(cands) {
+    const chessPromotions = boardSpec().kind === "chess" &&
+      cands.filter((mv) => /^[a-h][1-8][a-h][18][qrbn]$/.test(String(mv).split(":")[0]));
+    if (chessPromotions && chessPromotions.length === cands.length) {
+      const labels = { q: "后", r: "车", b: "象", n: "马" };
+      $("pickTitle").textContent = "选择升变棋子";
+      const box = $("pickBtns");
+      box.innerHTML = "";
+      chessPromotions.forEach((mv) => {
+        const btn = document.createElement("button");
+        const promotion = String(mv).slice(-1);
+        btn.textContent = labels[promotion] || promotion.toUpperCase();
+        btn.onclick = () => {
+          $("pickModal").hidden = true;
+          sendMove(mv);
+        };
+        box.appendChild(btn);
+      });
+      $("pickModal").hidden = false;
+      return;
+    }
     const types = [...new Set(cands.map((c) => (c.split(":")[1] || "")))];
     const needGuess = cands.some((c) => c.split(":").length >= 3);
     const title = needGuess && types.length <= 1 ? "猜对方暗子真身" : "选择伪装兵种";

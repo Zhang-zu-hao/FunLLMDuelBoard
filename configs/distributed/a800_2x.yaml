@@ -1,0 +1,11 @@
+# 2×A800 80GB：两张卡都做 DDP learner，离线 SFT 吞吐优先
+world_size: 2
+precision: bf16
+lora: true
+fsdp: false
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 4
+max_seq_len: 2048
+epochs: 3
+num_workers: 4
+comment: "global_batch_sequences = 8 * 2 * 4 = 64"

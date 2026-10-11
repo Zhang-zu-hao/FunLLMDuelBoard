@@ -3,15 +3,24 @@ from __future__ import annotations
 from typing import Any
 
 DEVELOPER = "ZZH"
-PROJECT_NAME = "FunnyAi对弈Of象棋"
-PROJECT_TITLE = f"{PROJECT_NAME} — {DEVELOPER}"
-PROJECT_TAGLINE = "一个集中国象棋多种衍生玩法于一体、且内置多种 AI 引擎及模型的在线对战平台。"
-GITHUB_URL = "https://github.com/Zhang-zu-hao/FunnyCChessAi"
+PROJECT_SHORT = "LLMDB"
+PROJECT_FULL_NAME = "FunLLM Duel Board"
+PROJECT_NAME = PROJECT_SHORT
+PROJECT_TITLE = f"{PROJECT_FULL_NAME}（{PROJECT_SHORT}） author：{DEVELOPER}"
+PROJECT_TAGLINE = "大模型下棋与强化学习实验平台：中国象棋、国际象棋、围棋、五子棋多引擎在线对弈。"
+GITHUB_URL = "https://github.com/Zhang-zu-hao/FunLLMDuelBoard"
 LICENSE_NAME = "GPL-3.0"
 LICENSE_NOTE = "本项目开源（GPL-3.0），与皮卡鱼、cchess 协议兼容。欢迎学习、对局与二次开发。"
 
 # 大厅默认顺序：揭棋为首选
-MODE_ORDER = ["jieqi", "xiangqi", "anqi", "zhencha", "manchu", "bawang", "wuhu"]
+MODE_ORDER = ["jieqi", "xiangqi", "anqi", "zhencha", "manchu", "bawang", "wuhu", "chess", "go19", "go13", "go9", "gomoku15", "gomoku19"]
+
+GAME_TYPES = [
+    {"id": "xiangqi", "name": "中国象棋", "short": "揭棋、暗棋与多种象棋变体"},
+    {"id": "chess", "name": "国际象棋", "short": "标准 8×8 国际象棋"},
+    {"id": "go", "name": "围棋", "short": "9、13、19 路中国数子规则"},
+    {"id": "gomoku", "name": "五子棋", "short": "15、19 路无禁手五子棋"},
+]
 
 LEVEL_LABELS = {
     1: "1 入门",
@@ -41,8 +50,8 @@ def clamp_level(level: int | str | None) -> int:
 
 
 # 皮卡鱼（象棋）1–10
-XIANGQI_DEPTH = {1: 1, 2: 2, 3: 3, 4: 5, 5: 7, 6: 9, 7: 12, 8: 14, 9: 16, 10: 20, 99: 20}
-XIANGQI_MOVETIME_MS = {
+LLMDB_DEPTH = {1: 1, 2: 2, 3: 3, 4: 5, 5: 7, 6: 9, 7: 12, 8: 14, 9: 16, 10: 20, 99: 20}
+LLMDB_MOVETIME_MS = {
     1: 50, 2: 90, 3: 160, 4: 280, 5: 450, 6: 800, 7: 1400, 8: 2200, 9: 3500, 10: 6000, 99: 6000,
 }
 
@@ -68,7 +77,7 @@ def _xq_profile(level: int) -> dict[str, Any]:
         engine, algo = "皮卡鱼（极限）", "深度搜索 + 长思考"
     else:
         engine, algo = "自训练模型", "搜索教师自对弈权重（未接入时回退极限皮卡鱼）"
-    d, t = XIANGQI_DEPTH[level], XIANGQI_MOVETIME_MS[level]
+    d, t = LLMDB_DEPTH[level], LLMDB_MOVETIME_MS[level]
     return {
         "engine": engine,
         "algo": algo,
@@ -139,6 +148,7 @@ MODES: dict[str, dict[str, Any]] = {
         ],
         "diagram": "start-dark",
         "ai": "jieqi",
+        "game_type": "xiangqi",
     },
     "xiangqi": {
         "id": "xiangqi",
@@ -155,6 +165,7 @@ MODES: dict[str, dict[str, Any]] = {
         ],
         "diagram": "start-full",
         "ai": "xiangqi",
+        "game_type": "xiangqi",
     },
     "anqi": {
         "id": "anqi",
@@ -174,6 +185,7 @@ MODES: dict[str, dict[str, Any]] = {
         ],
         "diagram": "anqi",
         "ai": "anqi",
+        "game_type": "xiangqi",
     },
     "zhencha": {
         "id": "zhencha",
@@ -192,6 +204,7 @@ MODES: dict[str, dict[str, Any]] = {
         ],
         "diagram": "start-dark",
         "ai": "zhencha",
+        "game_type": "xiangqi",
     },
     "manchu": {
         "id": "manchu",
@@ -209,6 +222,7 @@ MODES: dict[str, dict[str, Any]] = {
         ],
         "diagram": "manchu",
         "ai": "manchu",
+        "game_type": "xiangqi",
     },
     "bawang": {
         "id": "bawang",
@@ -225,6 +239,7 @@ MODES: dict[str, dict[str, Any]] = {
         ],
         "diagram": "bawang",
         "ai": "bawang",
+        "game_type": "xiangqi",
     },
     "wuhu": {
         "id": "wuhu",
@@ -242,6 +257,37 @@ MODES: dict[str, dict[str, Any]] = {
         ],
         "diagram": "wuhu",
         "ai": "wuhu",
+        "game_type": "xiangqi",
+    },
+    "chess": {
+        "id": "chess", "name": "标准国际象棋", "short": "王车易位、吃过路兵、升变与将军", "group": "chess", "game_type": "chess",
+        "ready": True, "board": {"files": 8, "ranks": 8, "river": False, "palace": False, "kind": "chess"},
+        "rules_title": "国际象棋", "rules": ["白方先行，王不能走入或停留在被攻击的位置。", "王车易位、吃过路兵、兵升变按标准规则处理。", "将死获胜；无合法着法但未被将军为逼和，三次重复、五十回合和棋由规则引擎判定。"], "diagram": "chess", "ai": "chess",
+    },
+    "go19": {
+        "id": "go19", "name": "围棋 19 路", "short": "标准棋盘 · 中国数子 · 6.5 贴目", "group": "go", "ready": True, "game_type": "go",
+        "board": {"files": 19, "ranks": 19, "river": False, "palace": False, "kind": "go", "intersections": True},
+        "rules_title": "围棋 19 路", "rules": ["黑方先行，落子后无气的己方棋块必须被提走。", "禁止自杀与全局同形；双方连续停一手后进入计分阶段。", "计分时可标记死子，双方确认后按中国数子规则计分，白方贴 6.5 目。"], "diagram": "go", "ai": "go",
+    },
+    "go13": {
+        "id": "go13", "name": "围棋 13 路", "short": "中型棋盘 · 快速对局", "group": "go", "ready": True, "game_type": "go",
+        "board": {"files": 13, "ranks": 13, "river": False, "palace": False, "kind": "go", "intersections": True},
+        "rules_title": "围棋 13 路", "rules": ["规则同 19 路围棋，棋盘缩为 13×13，白方贴 6.5 目。"], "diagram": "go", "ai": "go",
+    },
+    "go9": {
+        "id": "go9", "name": "围棋 9 路", "short": "小棋盘 · 入门与快棋", "group": "go", "ready": True, "game_type": "go",
+        "board": {"files": 9, "ranks": 9, "river": False, "palace": False, "kind": "go", "intersections": True},
+        "rules_title": "围棋 9 路", "rules": ["规则同 19 路围棋，棋盘缩为 9×9，白方贴 6.5 目。"], "diagram": "go", "ai": "go",
+    },
+    "gomoku15": {
+        "id": "gomoku15", "name": "五子棋 15 路", "short": "15×15 · 无禁手", "group": "gomoku", "ready": True, "game_type": "gomoku",
+        "board": {"files": 15, "ranks": 15, "river": False, "palace": False, "kind": "gomoku", "intersections": True},
+        "rules_title": "五子棋 15 路", "rules": ["黑方先行，双方轮流在空交叉点落子。", "横、竖或斜线连续五子即获胜；棋盘填满仍无人连五为和棋。"], "diagram": "gomoku", "ai": "gomoku",
+    },
+    "gomoku19": {
+        "id": "gomoku19", "name": "五子棋 19 路", "short": "19×19 · 无禁手", "group": "gomoku", "ready": True, "game_type": "gomoku",
+        "board": {"files": 19, "ranks": 19, "river": False, "palace": False, "kind": "gomoku", "intersections": True},
+        "rules_title": "五子棋 19 路", "rules": ["规则同 15 路五子棋，棋盘为 19×19。"], "diagram": "gomoku", "ai": "gomoku",
     },
 }
 
@@ -269,6 +315,9 @@ def ai_profile(mode: str, level: int) -> dict[str, Any]:
         prof = _var_profile(level, "暗棋 MCTS/αβ", "等级吃子启发式 + 蒙特卡洛/αβ")
     elif kind == "zhencha":
         prof = _var_profile(level, "侦查搜索", "伪装走法搜索 + 吃子猜真")
+    elif kind in ("chess", "go", "gomoku"):
+        names = {"chess": "国际象棋搜索", "go": "围棋规则搜索", "gomoku": "五子棋规则搜索"}
+        prof = _var_profile(level, names[kind], "合法着法搜索 + 局面启发式")
     else:
         names = {"manchu": "满洲Dog 搜索", "bawang": "霸王棋搜索", "wuhu": "五虎棋搜索"}
         prof = _var_profile(level, names.get(kind, "变体搜索"), "规则树 αβ")
@@ -284,6 +333,7 @@ def ai_profile(mode: str, level: int) -> dict[str, Any]:
 def public_meta() -> dict[str, Any]:
     return {
         "name": PROJECT_NAME,
+        "full_name": PROJECT_FULL_NAME,
         "title": PROJECT_TITLE,
         "tagline": PROJECT_TAGLINE,
         "developer": DEVELOPER,
@@ -291,12 +341,14 @@ def public_meta() -> dict[str, Any]:
         "license_note": LICENSE_NOTE,
         "github": GITHUB_URL,
         "default_mode": "jieqi",
+        "game_types": GAME_TYPES,
         "modes": [
             {
                 "id": m["id"],
                 "name": m["name"],
                 "short": m["short"],
                 "group": m["group"],
+                "game_type": m.get("game_type", "xiangqi"),
                 "ready": m["ready"],
                 "rules_title": m["rules_title"],
                 "rules": m["rules"],

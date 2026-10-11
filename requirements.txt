@@ -1,5 +1,6 @@
 fastapi>=0.110
 uvicorn[standard]>=0.27
 cchess>=1.25
+python-chess>=1.999
 websockets>=12.0
 python-multipart>=0.0.9

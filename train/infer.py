@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import threading
+from collections import OrderedDict
 from pathlib import Path
 
 import torch
@@ -7,6 +10,65 @@ import torch
 from app.game.coords import parse_iccs
 from train.device import torch_device
 from train.net import MAX_FILES, MAX_RANKS, N_PIECE, build_net
+
+_CACHE_LOCK = threading.RLock()
+_MODEL_CACHE: OrderedDict[tuple, torch.nn.Module] = OrderedDict()
+_BLOB_CACHE: OrderedDict[tuple, object] = OrderedDict()
+
+
+def retain_checkpoint(ckpt: Path) -> None:
+    """只保留当前选中的权重，卸掉其它已加载的策略网络。"""
+    keep = str(ckpt.resolve())
+    with _CACHE_LOCK:
+        for key in [key for key in _MODEL_CACHE if key[0] != keep]:
+            _MODEL_CACHE.pop(key, None)
+        for key in [key for key in _BLOB_CACHE if key[0] != keep]:
+            _BLOB_CACHE.pop(key, None)
+
+
+def _cache_key(ckpt: Path, device: torch.device) -> tuple:
+    stat = ckpt.stat()
+    return (str(ckpt.resolve()), stat.st_mtime_ns, stat.st_size, str(device))
+
+
+def _cache_limit() -> int:
+    try:
+        return max(1, int(os.environ.get("LLMDB_MODEL_CACHE_SIZE", "8")))
+    except ValueError:
+        return 8
+
+
+def _load_legacy_net(ckpt: Path, blob, device: torch.device):
+    """Load a Chinese-chess policy net once per checkpoint/device version."""
+    key = _cache_key(ckpt, device)
+    with _CACHE_LOCK:
+        hit = _MODEL_CACHE.get(key)
+        if hit is not None:
+            _MODEL_CACHE.move_to_end(key)
+            return hit
+        net = build_net(blob if isinstance(blob, dict) else None)
+        state = blob["model"] if isinstance(blob, dict) and "model" in blob else blob
+        net.load_state_dict({k: v.float() for k, v in state.items()})
+        net.to(device).eval()
+        _MODEL_CACHE[key] = net
+        while len(_MODEL_CACHE) > _cache_limit():
+            _MODEL_CACHE.popitem(last=False)
+        return net
+
+
+def _load_blob_cached(ckpt: Path):
+    stat = ckpt.stat()
+    key = (str(ckpt.resolve()), stat.st_mtime_ns, stat.st_size)
+    with _CACHE_LOCK:
+        hit = _BLOB_CACHE.get(key)
+        if hit is not None:
+            _BLOB_CACHE.move_to_end(key)
+            return hit
+        blob = torch.load(ckpt, map_location="cpu", weights_only=False)
+        _BLOB_CACHE[key] = blob
+        while len(_BLOB_CACHE) > _cache_limit():
+            _BLOB_CACHE.popitem(last=False)
+        return blob
 
 CODE_INDEX = {
     "": 0,
@@ -40,11 +102,18 @@ def move_index(mv: str) -> int:
 
 def policy_move(ckpt: Path, req, device=None) -> str:
     device = device or torch_device()
-    blob = torch.load(ckpt, map_location=device, weights_only=False)
-    net = build_net(blob if isinstance(blob, dict) else None)
-    state = blob["model"] if isinstance(blob, dict) and "model" in blob else blob
-    net.load_state_dict({k: v.float() for k, v in state.items()})
-    net.to(device).eval()
+    # Load metadata/weights on CPU; the cache owns the device copy.  This
+    # avoids torch.load + network construction on every move in a room.
+    blob = _load_blob_cached(ckpt)
+    if isinstance(blob, dict) and blob.get("arch") == "variant_policy_v1":
+        from train.variant_net import policy_move as variant_policy_move
+        return variant_policy_move(ckpt, req, device)
+    if isinstance(blob, dict) and blob.get("game_type") not in (None, "xiangqi"):
+        raise ValueError("中国象棋推理不能加载其他棋种权重")
+    game = (req.extra or {}).get("game")
+    if game is not None and getattr(game, "game_type", "xiangqi") != "xiangqi":
+        raise ValueError("旧版中国象棋权重没有其他棋种的棋盘编码")
+    net = _load_legacy_net(ckpt, blob, device)
     game = (req.extra or {}).get("game")
     legal = list(req.legal_moves)
     if not legal:

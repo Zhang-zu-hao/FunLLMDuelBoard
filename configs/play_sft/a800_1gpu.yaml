@@ -1,0 +1,6 @@
+# 只有 1 张空闲 A800 时使用。全局 batch 与两卡配置同为 64。
+world_size: 1
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 16
+precision: bf16
+gradient_checkpointing: true

@@ -4,13 +4,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [[ -f /data/zhangzuhao/lab/scripts/_common.sh ]]; then
   source /data/zhangzuhao/lab/scripts/_common.sh
-  ENV_NAME=xiangqi-arena
-  if [[ ! -x "$(env_py "$ENV_NAME")" ]]; then
-    echo "请先: bash $ROOT/scripts/install.sh"
-    exit 1
-  fi
-  cd "$ROOT"
-  exec "$(env_py "$ENV_NAME")" run.py "$@"
+  for ENV_NAME in LLMDB xiangqi-arena; do
+    if [[ -x "$(env_py "$ENV_NAME")" ]]; then
+      cd "$ROOT"
+      exec "$(env_py "$ENV_NAME")" run.py "$@"
+    fi
+  done
 fi
 cd "$ROOT"
+if [[ -x /data/zhangzuhao/miniconda3/envs/LLMDB/bin/python ]]; then
+  exec /data/zhangzuhao/miniconda3/envs/LLMDB/bin/python run.py "$@"
+fi
 exec python run.py "$@"

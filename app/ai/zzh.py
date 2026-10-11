@@ -9,9 +9,9 @@ from app.config import CUSTOM_AI_URL, ROOT
 from .base import MoveRequest, MoveResponse
 from .custom import HttpModelEngine
 
-SELFTRAIN_URL = os.environ.get("XIANGQI_ZZH_URL", "").strip() or CUSTOM_AI_URL
-SELFTRAIN_DIR = Path(os.environ.get("XIANGQI_ZZH_DIR", ROOT / "engines" / "zzh"))
-LOCAL_DIR = Path(os.environ.get("XIANGQI_LOCAL_AI_DIR", ROOT / "engines" / "local"))
+SELFTRAIN_URL = os.environ.get("LLMDB_ZZH_URL", "").strip() or CUSTOM_AI_URL
+SELFTRAIN_DIR = Path(os.environ.get("LLMDB_ZZH_DIR", ROOT / "engines" / "zzh"))
+LOCAL_DIR = Path(os.environ.get("LLMDB_LOCAL_AI_DIR", ROOT / "engines" / "local"))
 SAFE_PT = re.compile(r"^[\w.\-]{1,80}\.(pt|pth)$", re.I)
 
 
@@ -20,15 +20,33 @@ class ZzhEngine:
 
     id = "selftrain"
     name = "自训练模型"
-    modes = {"xiangqi", "jieqi", "anqi", "zhencha", "manchu", "bawang", "wuhu"}
+    modes = {
+        "xiangqi", "jieqi", "anqi", "zhencha", "manchu", "bawang", "wuhu",
+        "chess", "go", "go9", "go13", "go19", "gomoku", "gomoku15", "gomoku19",
+    }
 
     def __init__(self):
         self._http = HttpModelEngine(url=SELFTRAIN_URL or None, timeout=12.0) if SELFTRAIN_URL else None
 
-    def available(self) -> bool:
+    def available(self, mode: str | None = None) -> bool:
         if self._http and self._http.available():
             return True
-        return any(SELFTRAIN_DIR.glob("*.pt")) or any(SELFTRAIN_DIR.glob("*.pth")) or any(LOCAL_DIR.glob("*.pt"))
+        if mode:
+            key = mode.lower()
+            names = {key}
+            if key.startswith("go"):
+                names.add("go")
+            if key.startswith("gomoku"):
+                names.add("gomoku")
+            return any((SELFTRAIN_DIR / f"{name}{suffix}").is_file() for name in names for suffix in (".pt", ".pth")) or any(
+                p.stem.lower() in names for p in list(LOCAL_DIR.glob("*.pt")) + list(LOCAL_DIR.glob("*.pth"))
+            )
+        return (
+            any(SELFTRAIN_DIR.glob("*.pt"))
+            or any(SELFTRAIN_DIR.glob("*.pth"))
+            or any(LOCAL_DIR.glob("*.pt"))
+            or any(LOCAL_DIR.glob("*.pth"))
+        )
 
     def close(self) -> None:
         return None
@@ -46,7 +64,7 @@ class ZzhEngine:
             resp.comment = "自训练 HTTP · " + (resp.comment or "自定义模型")
             return resp
         path = SELFTRAIN_DIR / f"{req.mode}.pt"
-        if not path.is_file():
+        if not path.is_file() and req.mode not in self.modes - {"chess", "go", "go9", "go13", "go19", "gomoku", "gomoku15", "gomoku19"}:
             path = SELFTRAIN_DIR / "policy.pt"
         if path.is_file():
             return self._from_file(path, req)
@@ -63,9 +81,28 @@ class ZzhEngine:
 
     def _infer_torch(self, ckpt: Path, req: MoveRequest) -> str:
         import torch
-        from train.infer import policy_move
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        return policy_move(ckpt, req, device)
+        from train.infer import policy_move, retain_checkpoint
+        from app.ai.base_llm import release_runtime as release_base
+        from app.ai.board_llm import release_runtime as release_board
+
+        release_base()
+        release_board()
+        raw = (os.environ.get("LLMDB_ZZH_DEVICE") or os.environ.get("LLMDB_TEACHER_DEVICE") or "").strip()
+        if raw:
+            device = torch.device(raw)
+        else:
+            from app.ai.gpu_pick import preferred_device
+
+            device = torch.device(preferred_device(min_free_mb=2048))
+        move = policy_move(ckpt, req, device)
+        retain_checkpoint(ckpt)
+        try:
+            from train.variant_net import retain_checkpoint as retain_variant
+
+            retain_variant(ckpt)
+        except Exception:
+            pass
+        return move
 
 
 def list_local_checkpoints() -> list[dict]:
@@ -76,7 +113,9 @@ def list_local_checkpoints() -> list[dict]:
         for p in sorted(folder.glob("*.pt")) + sorted(folder.glob("*.pth")):
             rel = f"{folder.name}/{p.name}"
             stem = p.stem.lower()
-            modes = [stem] if stem in ZzhEngine.modes else sorted(ZzhEngine.modes)
+            modes = [stem] if stem in ZzhEngine.modes else [
+                "xiangqi", "jieqi", "anqi", "zhencha", "manchu", "bawang", "wuhu"
+            ]
             items.append({
                 "id": f"pt:{rel}",
                 "name": f"{'自训练' if kind == 'selftrain' else '本地'} {p.stem}",

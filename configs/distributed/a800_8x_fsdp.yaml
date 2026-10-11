@@ -1,0 +1,17 @@
+# 8 卡全参 FSDP 备份配置（7B/14B）
+world_size: 8
+precision: bf16
+lora: false
+fsdp: true
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+max_seq_len: 4096
+learning_rate: 0.000005
+distributed:
+  primary: fsdp2
+  sharding_strategy: full_shard
+  auto_wrap: transformer_block
+  backward_prefetch: backward_pre
+  use_orig_params: true
+  activation_checkpointing: true
+  cpu_offload: false

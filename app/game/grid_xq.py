@@ -21,6 +21,7 @@ class GridXiangqi:
     """10×9 标准几何的象棋变体底板（明子）。"""
 
     mode = "xiangqi"
+    game_type = "xiangqi"
     palace_strict = True
 
     def __init__(self, ranks: list[str] | None = None):
@@ -188,6 +189,8 @@ class GridXiangqi:
             if not self.legal_moves():
                 self.over, self.winner = True, color_of(mover)
                 ev["mate"] = True
+        elif self.over:
+            self._end_turn()
         else:
             ev["mate"] = bool(self.over and checking)
         return ev
@@ -213,6 +216,7 @@ class GridXiangqi:
         last = self.history[-1]["move"] if self.history else None
         return {
             "mode": self.mode,
+            "game_type": self.game_type,
             "fen": self.fen(),
             "side": self.side,
             "over": self.over,

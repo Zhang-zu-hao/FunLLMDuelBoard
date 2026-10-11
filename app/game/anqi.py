@@ -15,6 +15,7 @@ class AnqiGame:
     """暗棋 / 翻翻棋：4×8，翻子或走一格。"""
 
     mode = "anqi"
+    game_type = "xiangqi"
 
     def __init__(self, seed: int | None = None):
         rng = random.Random(seed)
@@ -204,6 +205,8 @@ class AnqiGame:
             elif self._no_pieces(self.side):
                 self.over = True
                 self.winner = BLACK if self.side == RED else RED
+        else:
+            self.side = BLACK if self.side == RED else RED
         return ev
 
     def _no_pieces(self, color: str) -> bool:
@@ -239,6 +242,7 @@ class AnqiGame:
         last = self.history[-1]["move"] if self.history else None
         return {
             "mode": self.mode,
+            "game_type": self.game_type,
             "fen": self.fen(),
             "side": self.side,
             "over": self.over,

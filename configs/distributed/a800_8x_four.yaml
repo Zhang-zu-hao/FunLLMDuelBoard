@@ -1,0 +1,12 @@
+# 8×A800 80GB：单棋种 LoRA DDP。global batch = 4 x 8 x 4 = 128 条序列。
+world_size: 8
+precision: bf16
+lora: true
+fsdp: false
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 4
+max_seq_len: 2048
+num_workers: 4
+epochs: 1
+comment: "默认 LoRA。全参请用 FULL=1，脚本会改走 FSDP，且只在 8 卡脚本里开放。"

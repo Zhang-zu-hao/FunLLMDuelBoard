@@ -1,0 +1,9 @@
+# 8×A800：每张卡 4 条样本，累积 4 步，全局 batch = 128。LoRA 用 DDP，不把整模切到 FSDP。
+# 序列长度沿用各棋种 yaml（2048）。8 卡同时加载时每卡 worker 不要开太多。
+world_size: 8
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 4
+precision: bf16
+gradient_checkpointing: true
+num_workers: 2

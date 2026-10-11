@@ -3,12 +3,14 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-if /data/zhangzuhao/miniconda3/envs/xiangqi-grpo/bin/python -c 'import torch,cchess' 2>/dev/null; then
+if /data/zhangzuhao/miniconda3/envs/LLMDB/bin/python -c 'import torch' 2>/dev/null; then
+  PY=/data/zhangzuhao/miniconda3/envs/LLMDB/bin/python
+elif /data/zhangzuhao/miniconda3/envs/xiangqi-grpo/bin/python -c 'import torch,cchess,chess' 2>/dev/null; then
   PY=/data/zhangzuhao/miniconda3/envs/xiangqi-grpo/bin/python
 elif /data/zhangzuhao/miniconda3/envs/xiangqi-arena/bin/python -c 'import torch' 2>/dev/null; then
   PY=/data/zhangzuhao/miniconda3/envs/xiangqi-arena/bin/python
 else
-  echo "请先安装 GPU 版 PyTorch" >&2
+  echo "请先安装 GPU 版 PyTorch（conda 环境 LLMDB）" >&2
   exit 1
 fi
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
@@ -21,5 +23,8 @@ echo "GPU-heavy queue log: $LOG  hours=$HOURS" | tee -a "$LOG"
 "$PY" -c 'import torch; print("cuda", torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu")' | tee -a "$LOG"
 echo "======== train.loop GPU --hours $HOURS $(date -Iseconds) ========" | tee -a "$LOG"
 "$PY" -m train.loop --mode all --hours "$HOURS" --batch-size 4096 --play-batch 256 --play-games 2048 --out-dir "$ROOT/engines/zzh" 2>&1 | tee -a "$LOG"
+VARIANT_HOURS="${TRAIN_VARIANT_HOURS:-1.0}"
+echo "======== train.variant_loop --hours $VARIANT_HOURS $(date -Iseconds) ========" | tee -a "$LOG"
+"$PY" -m train.variant_loop --mode all --hours "$VARIANT_HOURS" --games "${VARIANT_GAMES:-16}" --teacher-level "${VARIANT_TEACHER_LEVEL:-3}" --batch-size "${VARIANT_BATCH_SIZE:-512}" --out-dir "$ROOT/engines/zzh" 2>&1 | tee -a "$LOG"
 echo "======== ALL DONE $(date -Iseconds) ========" | tee -a "$LOG"
 ls -lh "$ROOT/engines/zzh" | tee -a "$LOG"

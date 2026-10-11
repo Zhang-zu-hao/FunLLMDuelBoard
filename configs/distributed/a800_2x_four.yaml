@@ -1,0 +1,12 @@
+# 2×A800 80GB：单棋种 LoRA。global batch = 2 x 2 x 8 = 32 条序列。
+world_size: 2
+precision: bf16
+lora: true
+fsdp: false
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+max_seq_len: 2048
+num_workers: 2
+epochs: 1
+comment: "每卡 2 条、累积 8 步，给 7B LoRA 留出余量。显存不够时把 per_device_train_batch_size 改成 1。"

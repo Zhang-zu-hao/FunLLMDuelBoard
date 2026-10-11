@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# 在空闲 GPU 上启动 LLMDB，并用未微调基础模型直接对弈。
+# 默认占用物理 GPU 1（进程内看到的是 cuda:0），加载已下载的 Qwen3.8-27B。
+# 不预加载棋语 LoRA，避免和 27B 抢同一张卡。
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+PY="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-/data/zhangzuhao/miniconda3/envs/LLMDB/bin/python}}"
+export PYTHONPATH="$ROOT:${PYTHONPATH:-}"
+export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-1}"
+export LLMDB_BASE_LLM_MODEL="${LLMDB_BASE_LLM_MODEL:-${XIANGQI_BASE_LLM_MODEL:-${LLMBOARD_BASE_MODEL:-/data/zhangzuhao/models/Qwen3.8-27B}}}"
+export LLMDB_BASE_LLM_DEVICE="${LLMDB_BASE_LLM_DEVICE:-${XIANGQI_BASE_LLM_DEVICE:-cuda:0}}"
+export LLMDB_BASE_LLM_PRELOAD="${LLMDB_BASE_LLM_PRELOAD:-${XIANGQI_BASE_LLM_PRELOAD:-1}}"
+export LLMDB_BASE_LLM_MAX_NEW="${LLMDB_BASE_LLM_MAX_NEW:-${XIANGQI_BASE_LLM_MAX_NEW:-256}}"
+export LLMDB_BOARD_LLM_PRELOAD="${LLMDB_BOARD_LLM_PRELOAD:-${XIANGQI_BOARD_LLM_PRELOAD:-0}}"
+export LLMDB_BOARD_LLM_DEVICE="${LLMDB_BOARD_LLM_DEVICE:-${XIANGQI_BOARD_LLM_DEVICE:-cpu}}"
+export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
+export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+export TOKENIZERS_PARALLELISM=false
+export LLMDB_TUNNEL=off
+PORT="${PORT:-8877}"
+exec "$PY" run.py --port "$PORT" --no-tunnel

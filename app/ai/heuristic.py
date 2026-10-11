@@ -79,6 +79,34 @@ def eval_jieqi(game: JieqiGame, side: str) -> float:
     return total
 
 
+def _dest_square(move: str) -> str:
+    core = str(move or "").split(":", 1)[0]
+    if "-" in core or len(core) < 4:
+        return ""
+    return core[2:4]
+
+
+def _hanging_loss(game, dest: str) -> float:
+    """一步搜索看不见对方吃回。落子点只要下一手能被吃到，就扣掉这个子的价值。"""
+    if not dest or not hasattr(game, "pieces"):
+        return 0.0
+    try:
+        file = "abcdefghi".index(dest[0])
+        rank = int(dest[1:])
+    except (ValueError, IndexError):
+        return 0.0
+    piece = next((p for p in game.pieces() if p.get("file") == file and p.get("rank") == rank), None)
+    if piece is None:
+        return 0.0
+    victim = PIECE_VALUE.get(piece.get("code") or "", 0)
+    if victim <= 0:
+        return 0.0
+    # 对方只要能走到这个点，这一子下一手就会被吃掉。车吃炮也算，不能因为攻击子更贵就忽略。
+    if any(_dest_square(mv) == dest for mv in game.legal_moves()):
+        return float(victim)
+    return 0.0
+
+
 def pick_heuristic(game, legal: list[str], jitter: float = 4.0) -> tuple[str, float]:
     if not legal:
         return "", 0.0
@@ -93,15 +121,17 @@ def pick_heuristic(game, legal: list[str], jitter: float = 4.0) -> tuple[str, fl
             return mv, 1e6
         if hasattr(g, "mode") and g.mode == "jieqi":
             sc = eval_jieqi(g, game.side)
-        elif hasattr(g, "pieces") and g.mode != "xiangqi":
-            from .variant_search import _eval
-            sc = _eval(g, game.side)
+        elif hasattr(g, "pieces") and getattr(g, "mode", "") != "xiangqi":
+            from .variant_search import _generic_eval
+            sc = _generic_eval(g, game.side)
         else:
             sc = eval_xiangqi(g, game.side)
         if ev.get("captured"):
             sc += 8
         if ev.get("flip"):
             sc += 3
+        if getattr(g, "mode", "") in {"xiangqi", "jieqi"}:
+            sc -= _hanging_loss(g, _dest_square(mv))
         sc += random.random() * jitter
         if sc > best_sc:
             best_sc, best_mv = sc, mv
