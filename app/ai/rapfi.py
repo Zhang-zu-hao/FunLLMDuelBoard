@@ -32,6 +32,9 @@ class RapfiEngine:
         self._proc: subprocess.Popen | None = None
         self._lines: queue.Queue[str] = queue.Queue()
         self._size: int | None = None
+        # 引擎是单例：多个房间的 AI 协程可能并发行棋，命令/应答必须串行，
+        # 否则两路 stdin 交错会让 Rapfi 报 ERROR 并触发非法兜底。
+        self._lock = threading.Lock()
 
     def available(self) -> bool:
         return self.path.is_file() and os_access_ok(self.path)
@@ -119,6 +122,10 @@ class RapfiEngine:
         if level == 99:
             level = 8
         size = int(getattr(game, "size", 15))
+        with self._lock:
+            return self._decide(req, legal, game, level, size)
+
+    def _decide(self, req, legal, game, level, size) -> MoveResponse:
         try:
             self._ensure(size, _TIMEOUT_MS[level])
             stones = []

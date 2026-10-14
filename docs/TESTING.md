@@ -11,7 +11,7 @@ conda activate LLMDB
 # 单元测试 + 传统引擎/自训练权重冒烟（纯 CPU，约几分钟）
 bash scripts/smoke/run_smoke.sh
 
-# 再加上 WebSocket 房间/人机/聊天端到端（需先启动服务，见第 4 节）
+# 再加上 WebSocket 房间/人机/聊天端到端（需先启动服务，见第 5 节）
 bash scripts/smoke/run_smoke.sh --ws
 
 # 服务没加载棋语模型时，跳过聊天用例
@@ -29,7 +29,20 @@ CUDA_VISIBLE_DEVICES="" python -m unittest discover -s tests -v
 覆盖规则引擎（各棋种走法/终局/计分）、Game IR、训练数据解析、对局记录落盘等。
 皮卡鱼相关用例在 `engines/pikafish` 不存在时自动跳过。
 
-## 3. 传统引擎 / 自训练权重冒烟
+## 3. 引擎选择与「自动」映射
+
+前端人机 / 机机对战默认引擎为「自动」，后端 `app.ai.resolve("auto", mode)` 按棋种选当前算力最强且可用的引擎；
+`ai_comment.engine_name` 广播的是实际行棋引擎名。大模型（棋语 / 基础大模型 / 着法模型）、自训练权重只在手动点选时使用。
+
+| 棋种 | 自动选择 | 不可用时降级 |
+| --- | --- | --- |
+| 中国象棋 / 揭棋 | 皮卡鱼（揭棋=规则树搜索 + 皮卡鱼开局提示） | 启发式 |
+| 国际象棋 | Stockfish | 变体搜索 |
+| 围棋 9/13/19 | KataGo（GPU） | 变体搜索 |
+| 五子棋 15/19 | Rapfi | 变体搜索 |
+| 暗棋 / 侦查 / 满洲 / 霸王 / 五虎 | 变体搜索 | 启发式 |
+
+## 4. 传统引擎 / 自训练权重冒烟
 
 ```bash
 python scripts/smoke/smoke_engines.py
@@ -43,9 +56,9 @@ python scripts/smoke/smoke_engines.py
 - 记录每手平均耗时。
 
 矩阵：皮卡鱼（象棋/揭棋）、Stockfish（国象）、Rapfi（五子棋）、变体搜索（暗棋/侦查/满霸五/围棋）、
-13 个 `engines/zzh/*.pt` 自训练权重。KataGo 需要 GPU，不在 CPU 冒烟内，用第 5 节的对弈套件验证。
+13 个 `engines/zzh/*.pt` 自训练权重。KataGo 需要 GPU，不在 CPU 冒烟内，用第 6 节的对弈套件验证。
 
-## 4. WebSocket 端到端（房间协议）
+## 5. WebSocket 端到端（房间协议）
 
 先启动服务：
 
@@ -68,7 +81,7 @@ python scripts/smoke/ws_rooms.py --no-llm   # 跳过需要棋语模型的聊天�
 | 重新开局 | `new_game` 后 history 归零 |
 | 聊天 + 认输 | 棋语 AI 回复聊天消息，`resign` 后 `over=true` |
 
-## 5. LLM 对弈评测（重点）
+## 6. LLM 对弈评测（重点）
 
 ```bash
 # 棋语 LoRA：四棋各一局，打印每手解说
@@ -113,7 +126,7 @@ python scripts/smoke/ws_duel.py --suite katago
 - 四棋 SFT 的 chat 样本按周期稀疏采样（象棋 1/20、国象 1/24、围棋 1/16–18、五子棋 1/14–16），
   非象棋棋种的解说多样性不足，需在重训数据中提高 chat 配比，不是服务端 bug。
 
-## 6. GPU 使用约定
+## 7. GPU 使用约定
 
 - 冒烟脚本默认 `CUDA_VISIBLE_DEVICES=""`，不与训练任务抢卡。
 - LLM 服务选卡走 `app/ai/gpu_pick.py`：完全空闲卡优先；只被本服务进程树占用且显存充足的卡可共享
