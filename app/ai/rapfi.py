@@ -137,6 +137,9 @@ class RapfiEngine:
             if not stones and req.side == "b":
                 reply = self._command("BEGIN", timeout=_TIMEOUT_MS[level] / 1000 + 5)
             else:
+                # Gomocup 协议下进程会留着上一回合的棋子，直接 BOARD 重放
+                # 完整历史会报 “Board is not empty”；每手先 RESTART 清空。
+                self._command("RESTART", timeout=5)
                 payload = "BOARD\n" + "\n".join(stones) + "\nDONE"
                 reply = self._command(payload, timeout=_TIMEOUT_MS[level] / 1000 + 8)
             xs, ys = reply.split(",")[:2]

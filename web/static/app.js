@@ -212,13 +212,11 @@
     fetch("/api/ais?mode=" + encodeURIComponent(md || mode || "jieqi"))
       .then((r) => r.json())
       .then((data) => {
-        const ids = (data.engines || []).map((e) => e.id);
-        const available = new Set((data.engines || []).filter((e) => e.available).map((e) => e.id));
-        const pick = (...cands) => cands.find((id) => ids.includes(id) && available.has(id)) || ids.find((id) => available.has(id)) || "auto";
-        const llmFirst = LLM_MODES.has(mode) ? ["board-llm"] : [];
-        fillEngineSelect($("aiHuman"), data.engines, pick(...llmFirst, "selftrain", "pikafish", "variant-search", "heuristic"));
-        fillEngineSelect($("aiRed"), data.engines, pick(...llmFirst, "selftrain", "variant-search", "heuristic"));
-        fillEngineSelect($("aiBlack"), data.engines, pick(...llmFirst, "pikafish", "variant-search", "heuristic"));
+        // 默认“自动”：后端按棋种选当前算力最强的引擎（皮卡鱼/Stockfish/
+        // KataGo/Rapfi/变体搜索）；棋语、基础大模型、自训练等仍可手动点选。
+        fillEngineSelect($("aiHuman"), data.engines, "auto");
+        fillEngineSelect($("aiRed"), data.engines, "auto");
+        fillEngineSelect($("aiBlack"), data.engines, "auto");
         document.querySelectorAll(".seat-engine").forEach((sel) => {
           const cur = sel.value;
           fillEngineSelect(sel, data.engines, cur || "auto");
@@ -251,7 +249,7 @@
       sel.appendChild(o);
     });
     const ids = [...sel.options].map((o) => o.value);
-    sel.value = ids.includes(keep) ? keep : (ids.includes("board-llm") ? "board-llm" : (ids.includes("selftrain") ? "selftrain" : "auto"));
+    sel.value = ids.includes(keep) ? keep : "auto";
   }
 
   function isBoardLlm(id) {

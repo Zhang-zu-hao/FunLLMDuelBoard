@@ -521,7 +521,9 @@ class RoomManager:
                 room.chat_log.append({"from": "ai", "name": chat_name, "side": side, "text": comment, "move": resp.move})
                 room.chat_log = room.chat_log[-40:]
                 _persist(room)
-            label = _engine_label(engine_id, mode)
+            # auto 时 seat 上记的是“自动”，对外展示实际行棋的引擎名。
+            shown_engine = resp.engine if engine_id in ("auto", "") else engine_id
+            label = _engine_label(shown_engine, mode)
             await self.broadcast(room, {
                 "type": "ai_comment",
                 "engine": resp.engine,
