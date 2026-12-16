@@ -27,6 +27,20 @@ python run.py --host 127.0.0.1 --port 8877 --no-tunnel
 
 以上命令只监听回环地址。对外开放前请确认网络访问范围，并为权重上传设置 `LLMDB_UPLOAD_TOKEN`。设置后，请求 `POST /api/local-ai` 需携带 `Authorization: Bearer <token>`。只加载来源可信的权重。更多配置见 [环境示例](.env.example) 和 [服务与模型接入](docs/LLMDB.md)。
 
+## 在 CPU 上复算国象战术题
+
+完成上面的安装后，在项目根目录运行。复算读取 256 个局面的已保存排名。无需准备模型、GPU 或 Stockfish。
+
+```bash
+python -m eval.chess_replay_sample
+python -m eval.chess_agent replay --trace examples/chess/traces.jsonl \
+  --strategy sft --puzzle 004JD --html runs/corrected.html
+```
+
+打开 `runs/corrected.html` 查看第二候选如何完成一步将杀。换成题号 `005Ep` 可以看到同一方法遗漏排名第三的正确着法。
+
+Stockfish 给出的四个候选覆盖了 250/256 个参考着。LoRA 直选命中 **159/256**，用规则引擎试走最多两次后命中 **180/256**。21 次纠正都来自一步杀。查看[实验设计、数据指纹与 GPU 队列](docs/CHESS_AGENT.md)了解其余战术和基线。
+
 ## 玩法
 
 |  顺序 | 模式     | 说明                                 |
