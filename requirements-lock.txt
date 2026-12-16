@@ -1,0 +1,46 @@
+# LLMDB 精确依赖版本（conda 环境名 LLMDB，Python 3.10）
+#
+# 生成日期：2026-10-15
+# 来源：LLMDB conda 环境实测版本；GPU 机为 CUDA 12.8，torch 2.9.1+cu128。
+# 用途：复现实验/线上服务时对齐版本。requirements*.txt 只给下限，本文件给
+# 精确版本，安装方式：
+#   pip install -r requirements.txt -r requirements-llm.txt -c requirements-lock.txt
+#
+# 注意：
+# - transformers 5.x 的 GradientCheckpointingLayer / apply_chat_template 行为
+#   与 4.x 不兼容（见 docs/LLMDB_AUDIT.md），
+#   不要随手降级到 4.x；
+# - vllm 当前未安装；如需 vLLM rollout，请按
+#   https://docs.vllm.ai 选择与 torch 2.9 / CUDA 12.8 匹配的版本单独安装。
+
+# --- Web 服务（requirements.txt）---
+fastapi==0.141.1
+uvicorn==0.53.0
+starlette==1.6.0
+pydantic==2.13.4
+anyio==4.14.2
+click==8.4.2
+h11==0.16.0
+cchess==1.25.5
+python-chess==1.999
+websockets==16.1.1
+python-multipart==0.0.32
+
+# --- LLM / 训练（requirements-llm.txt）---
+torch==2.9.1
+torchvision==0.24.1
+transformers==5.5.4
+tokenizers==0.22.1
+peft==0.18.0
+accelerate==1.14.0
+datasets==4.8.5
+safetensors==0.8.0
+huggingface_hub==1.17.0
+pyyaml==6.0
+pyarrow==24.0.0
+zstandard==0.25.0
+numpy==2.2.6
+
+# --- 实验跟踪（train/ 脚本使用）---
+swanlab==0.10.0
+rich==15.0.0

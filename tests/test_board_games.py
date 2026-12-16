@@ -153,6 +153,7 @@ class TestChessGame(unittest.TestCase):
 
 
 class TestBaseLLM(unittest.TestCase):
+    @patch.object(base_llm_module.BaseLLMEngine, "available", lambda self, mode=None: True)
     def test_base_engine_uses_legal_action_shield_without_loading_model(self):
         game = ChessGame()
         request = MoveRequest(
@@ -175,6 +176,17 @@ class TestBaseLLM(unittest.TestCase):
         self.assertEqual(response.move, "e2e4")
         generate.assert_called_once()
 
+    def test_unavailable_base_model_uses_builtin_search(self):
+        game = ChessGame()
+        request = MoveRequest(game.mode, game.fen(), game.legal_moves(), game.side, 1, {"game": game})
+        with patch.object(base_llm_module.BaseLLMEngine, "available", return_value=False), \
+                patch.object(base_llm_module, "generate") as generate, \
+                patch("app.ai.StockfishEngine.available", return_value=False):
+            response = choose_move(request, "base-llm")
+        generate.assert_not_called()
+        self.assertEqual(response.engine, "variant-search")
+        self.assertIn(response.move, game.legal_moves())
+
     def test_base_engine_uses_gpu_when_available(self):
         from app.ai.gpu_pick import preferred_device
 
@@ -190,6 +202,7 @@ class TestBaseLLM(unittest.TestCase):
         self.assertEqual(item["kind"], "base-llm")
         self.assertIn("chess", item["modes"])
 
+    @patch.object(base_llm_module.BaseLLMEngine, "available", lambda self, mode=None: True)
     def test_thinking_block_is_stripped_before_parse(self):
         game = ChessGame()
         request = MoveRequest(

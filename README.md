@@ -2,7 +2,7 @@
 
 # FunLLM Duel Board
 
-**LLMDB · 大模型下棋与强化学习实验平台 — ZZH**（公网域名不变）
+**LLMDB · 大模型下棋与强化学习实验平台 — ZZH**
 
 让大模型在中国象棋、国际象棋、围棋与五子棋上「会走、会聊、可训」：统一规则环境 + 多引擎对战 + LLM 对弈/SFT/RL 训练管线
 
@@ -77,10 +77,10 @@ python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-python run.py --port 8877
+python run.py --host 127.0.0.1 --port 8877 --no-tunnel
 ```
 
-浏览器打开终端里打印的地址：
+用浏览器打开 [本机对弈大厅](http://127.0.0.1:8877)。上述命令仅监听本机。
 
 - **局域网 / 本机**：`http://127.0.0.1:8877` 或 `http://<内网IP>:8877`（同网段走内网，更快）
 - **公网**：默认开 Cloudflare **临时**隧道（`https://….trycloudflare.com`）。每次重启域名都会变，旧链接会 Error 1033。要固定、更稳的地址，用下面的 Named Tunnel。
@@ -111,11 +111,11 @@ python run.py --port 8877
 
 也可把 cloudflared 做成系统服务，本仓库用 `--no-tunnel --public-url https://chess.你的域名` 只负责 Web。校园若已有公网 IP / 反代，同样设 `LLMDB_PUBLIC_URL`，不必再开临时隧道。
 
-本实验室优先 `conda activate LLMDB`。若仍有旧环境 `xiangqi-arena`，也可继续用来跑非 LLM 的残差网络训练。
+本地配置示例见 [.env.example](.env.example)。对局记录和实验产物默认写入 `artifacts/`，可通过 `LLMDB_EXP` 指向独立磁盘。
 
 ## 开源引擎
 
-自动对局优先用下面这些开源引擎。二进制和权重放在 `/data/zhangzuhao/experiments/llmdb/engines/`，不进仓库。找不到或起不来时，回退内置变体搜索或启发式。
+自动对局优先用下面这些开源引擎。二进制和权重放在 `$LLMDB_EXT_ENGINES/`，不进仓库。找不到或起不来时，回退内置变体搜索或启发式。
 
 | 棋种   | 引擎                                                              | 说明                                                                                        |
 | ---- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -150,7 +150,7 @@ python run.py --port 8877
 默认本地模型路径为：
 
 ```text
-/data/zhangzuhao/experiments/llmdb/models/base/Qwen2.5-7B-Instruct
+artifacts/models/base/Qwen2.5-7B-Instruct
 ```
 
 也可以连接 OpenAI 兼容的 `/chat/completions` 服务：
@@ -170,10 +170,10 @@ export LLMDB_BASE_LLM_DEVICE=cuda:0
 
 「选择本地 AI」会把 `.pt` 存到 `engines/local/`（不入库）。自训练权重体积较小，随仓库发布。
 
-已下载的 Qwen3.8-27B（`/data/zhangzuhao/models/Qwen3.8-27B`）是 `Qwen3_5ForConditionalGeneration` 视觉语言包装，不是普通 CausalLM。基础对弈会按这个结构加载，并关闭思考模式，否则生成额度会被 `<think>` 占满、着法 JSON 出不来。空闲卡示例：
+已下载的 Qwen3.8-27B（`artifacts/models/base/Qwen3.8-27B`）是 `Qwen3_5ForConditionalGeneration` 视觉语言包装，不是普通 CausalLM。基础对弈会按这个结构加载，并关闭思考模式，否则生成额度会被 `<think>` 占满、着法 JSON 出不来。空闲卡示例：
 
 ```bash
-CUDA_VISIBLE_DEVICES=1 LLMDB_BASE_LLM_MODEL=/data/zhangzuhao/models/Qwen3.8-27B \
+CUDA_VISIBLE_DEVICES=1 LLMDB_BASE_LLM_MODEL=artifacts/models/base/Qwen3.8-27B \
   LLMDB_BASE_LLM_DEVICE=cuda:0 LLMDB_BASE_LLM_PRELOAD=1 \
   LLMDB_BOARD_LLM_PRELOAD=0 bash scripts/serve_base_llm.sh
 ```
@@ -190,7 +190,7 @@ CUDA_VISIBLE_DEVICES="" LLMDB_BOARD_LLM_PRELOAD=0 LLMDB_BASE_LLM_PRELOAD=0 \
 每走一步、认输或重开一局，服务会把当前局面写成一个 JSON。目录按日期分文件夹，文件名是 `时分秒_房间号.json`，内容包括棋种、双方引擎、着法、解说和终局结果。默认写到：
 
 ```text
-/data/zhangzuhao/experiments/llmdb/records/
+artifacts/records/
 ```
 
 ## 配置
@@ -215,7 +215,7 @@ CUDA_VISIBLE_DEVICES="" LLMDB_BOARD_LLM_PRELOAD=0 LLMDB_BASE_LLM_PRELOAD=0 \
 | `LLMDB_BASE_LLM_TIMEOUT`                                                 | 远程基础模型请求超时秒数，默认 `60`                                                                     |
 | `LLMDB_BASE_LLM_PRELOAD`                                                 | 默认不预加载。设为 `1` 才在启动时加载基础模型                                                                |
 | `LLMDB_BOARD_LLM_PRELOAD`                                                | 默认不预加载。设为 `1` 才在启动时加载棋语 LoRA。选中哪个引擎，才加载那一份权重                                             |
-| `LLMDB_RECORDS_DIR`                                                      | 对局记录目录。默认 `$LLMDB_EXP/records`，否则 `/data/zhangzuhao/experiments/llmdb/records` |
+| `LLMDB_RECORDS_DIR`                                                      | 对局记录目录。默认 `$LLMDB_EXP/records`，否则 `artifacts/records` |
 | `LLMDB_ENGINE_THREADS` / `LLMDB_ENGINE_HASH`                        | 皮卡鱼线程与 Hash（MB）                                                                          |
 | `LLMDB_ENGINE_DIR`                                                       | 引擎根目录，默认 `engines/`                                                                      |
 | `CLOUDFLARED_BIN`                                                             | 公网隧道可执行文件                                                                                |
@@ -322,6 +322,15 @@ FunLLMDuelBoard/
 | `WS /ws`                         | `create`（`vs=ai\|human\|aivsai`）/ `join` / `move` / `seat` / `new_game` / `resign` / `level` |
 
 ## 测试
+
+在 Linux 和 Python 3.12 下运行轻量测试。脚本会在本机短暂启动服务，检查大厅与 WebSocket 房间，完成后自动退出。
+
+```bash
+python -m pip install -r requirements-test.txt
+bash scripts/check_ci.sh web
+```
+
+安装 PyTorch、NumPy 和 PyYAML 后可运行 `bash scripts/check_ci.sh cpu`。已配置 Pikafish、Stockfish 和 Rapfi 时，再运行 `bash scripts/check_ci.sh engines` 验证真实出招与兜底情况。
 
 ```bash
 # 单元测试 + 传统引擎/自训练权重冒烟（纯 CPU）

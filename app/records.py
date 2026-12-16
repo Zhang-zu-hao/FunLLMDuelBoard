@@ -1,6 +1,6 @@
-"""把进行中的对局写到 /data 下的记录目录。
+"""将进行中的对局写到本地记录目录。
 
-默认目录：/data/zhangzuhao/experiments/llmdb/records/
+默认目录：artifacts/records/
 可用环境变量 LLMDB_RECORDS_DIR 改掉。每局一个 JSON，每步覆盖写入。
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 _LOCK = threading.Lock()
-_DEFAULT_DIR = Path("/data/zhangzuhao/experiments/llmdb/records")
+_DEFAULT_DIR = Path(__file__).resolve().parents[1] / "artifacts" / "records"
 
 
 def records_dir() -> Path:
