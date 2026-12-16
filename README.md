@@ -66,21 +66,21 @@ Stockfish 给出的四个候选覆盖了 250/256 个参考着。LoRA 直选命�
 | ---- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | 中国象棋 | [Pikafish](https://github.com/official-pikafish/Pikafish)       | UCI 可执行文件及对应的 NNUE 网络 |
 | 国际象棋 | [Stockfish](https://github.com/official-stockfish/Stockfish) | 适配操作系统和 CPU 指令集的 UCI 可执行文件 |
-| 围棋   | [KataGo](https://github.com/lightvector/KataGo)                 | OpenCL 版加 `kata1-b18.bin.gz`。只有完全空闲的 GPU 才会启动，避免挤占别人的卡；否则回退变体搜索                           |
+| 围棋   | [KataGo](https://github.com/lightvector/KataGo)                 | 准备网络和 OpenCL 或 Eigen 版。无可用 GPU 时优先使用已配置的 CPU 版，再回退变体搜索                           |
 | 五子棋  | [Rapfi](https://github.com/dhbloo/rapfi)                        | `pbrain-rapfi-linux-clang-avx512vnni`，Gomocup 协议                                          |
 
 外部引擎和对应网络可通过 [环境变量](.env.example) 指定。大模型可以使用本地模型、LoRA 适配器或兼容 OpenAI 的服务。棋语模型支持标准中国象棋、国际象棋、围棋和五子棋。
 
 ## 模型权重
 
-新训练的策略网络默认放在 [engines/policy_net](engines/policy_net)。未指定目录时也会读取 [engines/zzh](engines/zzh) 内的 13 个历史权重。旧的 `pt:zzh/` 标识仍可用。自定义目录请设置 `LLMDB_POLICY_NET_DIR`。更多变化见[命名与迁移](docs/NAMING_MIGRATION.md)。
+使用本地 `.pt` 需要另装 PyTorch。只安装 Web 依赖时可使用内置搜索。新训练的策略网络默认放在 [engines/policy_net](engines/policy_net)。未指定目录时也会读取 [engines/zzh](engines/zzh) 内的 13 个历史权重。旧的 `pt:zzh/` 标识仍可用。自定义目录请设置 `LLMDB_POLICY_NET_DIR`。更多变化见[命名与迁移](docs/NAMING_MIGRATION.md)。
 
 | Release | 权重 | 基座 |
 |---|---|---|
 | [llm-weights-v1](https://github.com/Zhang-zu-hao/FunLLMDuelBoard/releases/tag/llm-weights-v1) | LLMDB棋语（四棋边下边聊）、play-sft 国象/五子棋 | Qwen/Qwen2.5-7B-Instruct |
 | [gomoku-llm-weights-v1](https://github.com/Zhang-zu-hao/FunLLMDuelBoard/releases/tag/gomoku-llm-weights-v1) | 五子棋独立实验 SFT + DPO | Qwen/Qwen3-8B |
 
-在对应版本页下载适配器和校验清单。先按发布说明核验，再将棋语模型解压到 `$LLMDB_EXP/models/best/board-llm`，或设置 `LLMDB_BOARD_LLM_ADAPTER` 指向适配器目录。基座模型须另行准备。旧版 play-sft 国象权重只训练过两步，供检查流程使用。
+在对应版本页下载适配器和校验清单。先按发布说明核验，再将棋语模型解压到 默认目录 `artifacts/models/best/board-llm`，或设置 `LLMDB_BOARD_LLM_ADAPTER` 指向适配器目录。基座模型须另行准备。用 `BOARD_LLM_MODEL` 指定棋语基座，用 `LLMDB_BASE_LLM_MODEL` 指定未微调的对弈模型。旧版 play-sft 国象权重只训练过两步，供检查流程使用。
 
 ## 训练与实验
 
@@ -99,6 +99,10 @@ Stockfish 给出的四个候选覆盖了 250/256 个参考着。LoRA 直选命�
 | 九路围棋 | 在 304 个局面中，教师首选命中率从 13.49% 提至 18.09% | 22 胜 2 负来自对旧模型的内部对战 |
 
 四个棋种首轮对外部引擎的 96 局初筛合计 95 负、1 局引擎异常。详细方法见[训练与棋力评测](docs/BOARD_GROUNDED_ROADMAP.md)、[象棋到揭棋的迁移实验](docs/GROUNDED_TRANSFER_EXPERIMENT.md)与[国象模型接入](docs/QUEEN_LOCAL.md)。
+
+### 进行中的扩量实验
+
+[揭棋与九路围棋的对照设计](docs/SCALE_EXPERIMENTS.md)介绍八候选重排、对称增强、新局面采集、GPU 调度和成对开局评测。12 月 16 日这批实验尚未验收。表中的预算和任务清单只描述实验设置。
 
 ## 测试
 

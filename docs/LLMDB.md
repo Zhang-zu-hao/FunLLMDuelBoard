@@ -44,18 +44,18 @@ export LLMDB_BASE_LLM_DEVICE=cuda:0
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `LLMDB_CUSTOM_AI_URL`                                                    | 自定义着法服务。`POST` JSON `{"mode","fen","legal_moves","side","level"}` → `{"move","comment"}` |
 | `LLMDB_CUSTOM_AI_KEY`                                                    | 可选，`Authorization: Bearer …`                                                             |
-| `LLMDB_ZZH_URL`                                                          | 自训练档 HTTP 模型（约定同上）                                                                       |
+| `LLMDB_POLICY_NET_URL` 或旧名 `LLMDB_ZZH_URL`                                                          | 自训练档 HTTP 模型（约定同上）                                                                       |
 | `LLMDB_POLICY_NET_DIR`                                                          | 自训练权重目录，默认 `engines/policy_net`（旧 `LLMDB_ZZH_DIR` 兼容）                                                                 |
 | `LLMDB_LOCAL_AI_DIR`                                                     | 用户上传的本地权重，默认 `engines/local`                                                             |
 | `LLMDB_LLM_BASE_URL` / `LLMDB_LLM_API_KEY` / `LLMDB_LLM_MODEL` | OpenAI 兼容解说                                                                              |
-| `LLMDB_BOARD_LLM_ADAPTER`                                                | LLMDB棋语 LoRA 目录；默认扫描 `models/best/board-llm`                                        |
+| `LLMDB_BOARD_LLM_ADAPTER`                                                | LLMDB棋语 LoRA 目录；默认扫描 `artifacts/models/best/board-llm`，棋语基座可用 `BOARD_LLM_MODEL` 指定                                        |
 | `LLMDB_BOARD_LLM_DEVICE`                                                 | `auto` / `cuda:0` / `cpu`；训练时请让网站用 `cpu` 或空闲卡                                            |
 | `LLMDB_BASE_LLM_MODEL`                                                   | 未做棋类微调的本地基础模型目录或 HuggingFace model id                                                    |
 | `LLMDB_BASE_MODEL`                                                       | `LLMDB_BASE_LLM_MODEL` 的别名                                                          |
 | `LLMDB_BASE_LLM_BASE_URL`                                                | 基础模型 OpenAI 兼容服务地址（与本地模型二选一）                                                             |
 | `LLMDB_BASE_LLM_API_MODEL`                                               | 远程基础模型服务使用的模型名，默认 `qwen2.5`                                                              |
 | `LLMDB_BASE_LLM_API_KEY`                                                 | 远程基础模型服务的可选 API key                                                                      |
-| `LLMDB_BASE_LLM_DEVICE`                                                  | 基础模型设备，默认 `cpu`；可显式设为 `cuda:0`                                                           |
+| `LLMDB_BASE_LLM_DEVICE`                                                  | 基础模型设备，默认 `auto`；可显式设为 `cuda:0`                                                           |
 | `LLMDB_BASE_LLM_MAX_NEW`                                                 | 基础模型单次最多生成 token 数，默认 `256`                                                              |
 | `LLMDB_BASE_LLM_TIMEOUT`                                                 | 远程基础模型请求超时秒数，默认 `60`                                                                     |
 | `LLMDB_BASE_LLM_PRELOAD`                                                 | 默认不预加载。设为 `1` 才在启动时加载基础模型                                                                |

@@ -10,7 +10,7 @@ case "${1:-web}" in
     PYTHONPATH=tests python -m unittest -v test_game test_variants test_board_games \
       test_game_ir test_records test_ai_match test_external_engines \
       test_gomoku_rules test_chess_verify test_eval_stats test_gpu_queue test_security \
-      test_chess_replay_sample
+      test_chess_replay_sample test_policy_net_paths
     python -m eval.chess_replay_sample
     port="${CI_PORT:-8877}"
     python run.py --host 127.0.0.1 --port "$port" --no-tunnel &

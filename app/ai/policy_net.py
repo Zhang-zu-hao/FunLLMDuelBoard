@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from importlib.util import find_spec
 import logging
 import os
 import re
@@ -34,6 +35,8 @@ class PolicyNetEngine:
     def available(self, mode: str | None = None) -> bool:
         if self._http and self._http.available():
             return True
+        if find_spec("torch") is None:
+            return False
         if mode:
             return _default_checkpoint(mode) is not None
         return next(_checkpoints(), None) is not None
@@ -135,6 +138,7 @@ def _default_checkpoint(mode: str) -> Path | None:
 
 def list_local_checkpoints() -> list[dict]:
     items = []
+    has_torch = find_spec("torch") is not None
     for slot, path in _checkpoints():
         stem = path.stem.lower()
         modes = _FAMILIES.get(stem) or ([stem] if stem in PolicyNetEngine.modes else _CHINESE_MODES)
@@ -145,7 +149,7 @@ def list_local_checkpoints() -> list[dict]:
             "name": f"{'本地' if local else '自训练'} {path.stem}",
             "path": rel,
             "kind": "local" if local else "selftrain",
-            "available": True,
+            "available": has_torch,
             "modes": list(modes),
         })
     return items
