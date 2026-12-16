@@ -62,7 +62,17 @@ class PolicyCheckpointTest(unittest.TestCase):
                 self.assertEqual(infer.call_args.args[0], upload)
             self.assertNotIn("checkpoint", req.extra)
 
-    def test_go_weights_are_not_gomoku_weights(self):
+    def test_no_torch_keeps_ids_but_disables_local_models(self):
+        (self.old / "go9.pt").touch()
+        (self.upload / "local.pt").touch()
+        with patch.object(policy, "find_spec", return_value=None):
+            self.assertFalse(policy.PolicyNetEngine().available("go9"))
+            items = policy.list_local_checkpoints()
+        self.assertEqual(len(items), 2)
+        self.assertFalse(any(item["available"] for item in items))
+
+    @patch.object(policy, "find_spec", return_value=True)
+    def test_go_weights_are_not_gomoku_weights(self, _spec):
         (self.old / "go.pth").touch()
         engine = policy.PolicyNetEngine()
         self.assertTrue(engine.available("go9"))

@@ -18,7 +18,7 @@ LLMDB（全称 FunLLM Duel Board）是一个面向大模型下棋与强化学习
                                   └─ Heuristic / HTTP fallback
 ```
 
-规则层在 `app/game/`，共覆盖 13 个 mode：7 个中国象棋及其变体、国际象棋、9/13/19 路围棋、15/19 路五子棋。`train/game_ir/` 将局面转换为统一 IR：棋种、规则、尺寸、当前方、公开棋盘、历史、完整合法动作和 `state_hash`。LLM 输出 JSON 后，`parse_reply`、动作 codec 和服务端合法动作集合共同做最后校验；非法输出会回退规则搜索。对局过程写到 `/data/zhangzuhao/experiments/llmdb/records/`，不占 GPU。国际象棋前端按 UCI 行号（从 1 起）和内部坐标（从 0 起）互转。
+规则层在 `app/game/`，共覆盖 13 个 mode：7 个中国象棋及其变体、国际象棋、9/13/19 路围棋、15/19 路五子棋。`train/game_ir/` 将局面转换为统一 IR：棋种、规则、尺寸、当前方、公开棋盘、历史、完整合法动作和 `state_hash`。LLM 输出 JSON 后，`parse_reply`、动作 codec 和服务端合法动作集合共同做最后校验；非法输出会回退规则搜索。对局过程写到 `artifacts/records/`，不占 GPU。国际象棋前端按 UCI 行号（从 1 起）和内部坐标（从 0 起）互转。
 
 训练有两条路线：
 
@@ -27,7 +27,7 @@ LLMDB（全称 FunLLM Duel Board）是一个面向大模型下棋与强化学习
 
 ## 当前证据和边界
 
-本机已有一份 `/data/zhangzuhao/experiments/llmdb/models/best/board-llm` LoRA，以及 `engines/zzh/` 下的 13 个小网络 checkpoint。SFT 运行记录显示旧实现的 1,500/1,000 “step” 实际是微批次，分别约对应 187/125 次优化器更新；验证 loss 下降不能直接说明棋力提升。
+本机已有一份 `artifacts/models/best/board-llm` LoRA，以及 `engines/zzh/` 下的 13 个小网络 checkpoint。SFT 运行记录显示旧实现的 1,500/1,000 “step” 实际是微批次，分别约对应 187/125 次优化器更新；验证 loss 下降不能直接说明棋力提升。
 
 最近一次清洗后的 `sft_mix.jsonl` 为 55,522 行：国际象棋 49,531、中国象棋 3,167、9/13/19 路围棋 1,930/218/49、15/19 路五子棋 570/57。国际象棋占比约 89%，19 路围棋和 19 路五子棋仍明显不足；公开导入数据约 48,195 行，主要来自 Lichess 谜题/棋谱，中国象棋样例很少，JGDB 围棋 SGF 当前没有成功导入记录。准备脚本现在会丢弃动作不在完整 `legal` 集合的旧行、去重，并按完整 episode 重写 train/val；本次清洗丢弃 1,920 条旧的截断合法集样本，重复 54 条。
 

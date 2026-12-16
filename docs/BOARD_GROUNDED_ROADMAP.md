@@ -54,7 +54,7 @@ python -m grounded.jieqi.queen --engine "$PIKAJIEQI" \
 以下示例需要设置引擎路径。`PIKAFISH` 指向带匹配 NNUE 的 Pikafish，`RAPFI` 指向带配置与权重的 Rapfi，`KATAGO` 和 `KATAGO_NETWORK` 分别指向 CPU 版 KataGo 和网络文件。可单独运行一个棋种的采集命令。
 
 ```bash
-BOARD="$LLMDB_EXP/grounded/board"
+BOARD="${LLMDB_EXP:-$PWD/artifacts}/grounded/board"
 python -m grounded.board.data --mode xiangqi --engine "$PIKAFISH" \
   --out "$BOARD/xiangqi" --time-ms 150
 python -m grounded.board.data --mode gomoku15 --engine "$RAPFI" \

@@ -2,7 +2,7 @@
 
 **文档版本**：v1.0（科研计划，非实现承诺）
 **审计日期**：2026-09-14
-**仓库**：`/data/zhangzuhao/lab/xiangqi-arena`（GitHub：<https://github.com/Zhang-zu-hao/FunLLMDuelBoard>）
+**仓库**：`FunLLMDuelBoard`（GitHub：<https://github.com/Zhang-zu-hao/FunLLMDuelBoard>）
 **项目名称**：LLMDB author：ZZH
 **文档性质**：可复现研究与工程实施计划
 
@@ -178,7 +178,7 @@ engines/zzh/
 当前已观察到的训练环境：
 
 ```text
-环境: /data/zhangzuhao/miniconda3/envs/xiangqi-grpo
+环境: xiangqi-grpo
 GPU: 1 × NVIDIA GeForce RTX 4090（约 24GB）
 CPU: AMD EPYC 9654，可见约 64 核
 RAM: 约 98GiB；/data 可用空间约 373GB
@@ -1229,7 +1229,7 @@ model_cards/<model-id>.md
 以下是当前已有入口；新计划中的 `teacher_runner`、`learner`、`eval.arena` 在实现前不能直接声称可用：
 
 ```bash
-cd /data/zhangzuhao/lab/xiangqi-arena
+cd FunLLMDuelBoard
 python -m unittest discover -s tests -v
 python -m train.loop --mode xiangqi --hours 0.1 --batch-size 512 --play-batch 32
 python -m train.variant_loop --mode chess --hours 0.1 --games 128 --batch-size 256

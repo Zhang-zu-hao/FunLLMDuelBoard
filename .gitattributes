@@ -1,0 +1,3 @@
+# Keep historical source citations and summaries, omit copies of full papers from git archive.
+docs/paper/*.pdf export-ignore
+docs/paper/*.full.md export-ignore
