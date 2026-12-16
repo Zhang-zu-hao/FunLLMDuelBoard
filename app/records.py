@@ -1,8 +1,4 @@
-"""将进行中的对局写到本地记录目录。
-
-默认目录：artifacts/records/
-可用环境变量 LLMDB_RECORDS_DIR 改掉。每局一个 JSON，每步覆盖写入。
-"""
+"""对局默认写入 artifacts/records，可用 LLMDB_RECORDS_DIR 或 LLMDB_EXP 覆盖。"""
 from __future__ import annotations
 
 import json

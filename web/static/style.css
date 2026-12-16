@@ -364,6 +364,15 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .chat-line .who { font-weight: 700; margin-right: 4px; color: #f1d08a; }
 .chat-line.user .who { color: #ead7b4; }
 .chat-line.thinking { opacity: 0.75; font-style: italic; }
+/* QUEEN 结构化解说：五段分块展示，标签中文、内容英文。<p> 里不能放块级元素，
+   所以每段是 display:block 的 span。 */
+.chat-line.queen .queen-field { display: block; margin-top: 3px; }
+.chat-line.queen .queen-label {
+  display: inline-block; min-width: 4.6em; font-weight: 700; color: #f1d08a;
+}
+.chat-line.queen .queen-text { color: #f6ead3; }
+/* 解说比闲聊长得多（分析三段 + 变例），QUEEN 局把面板放高一点。 */
+.chat-box.queen .chat-log { max-height: 340px; }
 .chat-form { display: flex; gap: 6px; }
 .chat-form input { flex: 1; font-size: 13px; padding: 6px 8px; border: 1px solid #6b4d8a; border-radius: 8px; }
 .panel-actions { justify-content: flex-end; }

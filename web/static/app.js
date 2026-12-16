@@ -1,5 +1,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
+  // 自报版本：排查"浏览器还在跑旧 app.js"最直接的办法就是看 Console 里这行有没有。
+  const APP_VERSION = "20261016b-queen-comment";
+  console.log(`[${APP_VERSION}] app.js 已加载（含 QUEEN 结构化解说面板）`);
   const BRAND_NAME = "LLMDB";
   const BRAND_FULL = "FunLLM Duel Board";
   const BRAND_BY = "FunLLM Duel Board · author：ZZH";
@@ -17,6 +20,8 @@
   const chatBox = $("chatBox");
   const llmChatPreview = $("llmChatPreview");
   let chatGreeted = false;
+  // QUEEN 不会聊天，但它每手都广播结构化解说，复用同一个面板展示。
+  let queenTalking = false;
   const movesEl = $("moves");
   const shareUrl = $("shareUrl");
   const roomMeta = $("roomMeta");
@@ -265,6 +270,12 @@
       .includes(String(id || "").toLowerCase());
   }
 
+  // 盘面接地引擎（grounded-*；旧 ID queen-* 保留兼容）走本机常驻推理服务。
+  function isQueen(id) {
+    const value = String(id || "").toLowerCase();
+    return value.startsWith("grounded-") || value.startsWith("queen");
+  }
+
   function lobbyUsesBoardLlm() {
     if (!LLM_MODES.has(mode)) return false;
     if (battleType === "ai") return isBoardLlm($("aiHuman") && $("aiHuman").value);
@@ -318,6 +329,14 @@
     });
   }
 
+  function gameUsesQueen() {
+    if (!state || !state.seats) return false;
+    return ["w", "b"].some((c) => {
+      const seat = state.seats[c];
+      return seat && seat.kind === "ai" && isQueen(seat.engine_id);
+    });
+  }
+
   function syncLlmPreview() {
     if (llmChatPreview) {
       llmChatPreview.hidden = !lobbyUsesChatLlm();
@@ -337,17 +356,29 @@
 
   function syncChatBox() {
     if (!chatBox) return;
-    const on = !table.hidden && gameUsesChatLlm();
+    const chatty = gameUsesChatLlm();
+    // 面板可见性与「能不能对话」分开：QUEEN 不会聊天，但它每手都会广播
+    // 结构化解说，也要用这个面板展示；输入框只留给真正会聊的模型。
+    const on = !table.hidden && (chatty || gameUsesQueen() || queenTalking);
     chatBox.hidden = !on;
+    // 只有 QUEEN（解说）时把面板放高一点，五段分析塞得下。
+    chatBox.classList.toggle("queen", !!(on && !chatty));
+    if (chatForm) chatForm.hidden = !(on && chatty);
+    const modeEl = $("chatMode");
+    if (modeEl) modeEl.textContent = chatty ? "边下边聊" : "结构化解说";
     const title = $("chatTitle");
     if (title && state && state.seats) {
       const hasBase = ["w", "b"].some((c) => {
         const seat = state.seats[c];
         return seat && seat.kind === "ai" && isBaseLlm(seat.engine_id);
       });
-      title.textContent = hasBase ? "基础大模型" : LLM_NAME;
+      const queenSeat = ["w", "b"].some((c) => {
+        const seat = state.seats[c];
+        return seat && seat.kind === "ai" && isQueen(seat.engine_id);
+      });
+      title.textContent = hasBase ? "基础大模型" : queenSeat ? "盘面接地模型" : LLM_NAME;
     }
-    if (on && !chatGreeted) {
+    if (on && chatty && !chatGreeted) {
       chatGreeted = true;
       appendChat("ai", title ? title.textContent : LLM_NAME, "可以边下棋边跟我说话。问规则、问我执哪一方、问这步什么意思都可以。");
     }
@@ -614,11 +645,16 @@
     $("aiFileName").value = f.name;
     const body = new FormData();
     body.append("file", f);
-    fetch("/api/local-ai", { method: "POST", body })
-      .then((r) => r.json())
-      .then((res) => {
-        if (!res.ok) {
-          lobbyHint.textContent = res.message || "上传失败";
+    const headers = {};
+    // 服务端配置了 LLMDB_UPLOAD_TOKEN 时，在浏览器控制台执行
+    // localStorage.llmdb_upload_token = "令牌" 后再上传。
+    const uploadToken = localStorage.getItem("llmdb_upload_token");
+    if (uploadToken) headers.Authorization = "Bearer " + uploadToken;
+    fetch("/api/local-ai", { method: "POST", body, headers })
+      .then(async (r) => {
+        const res = await r.json().catch(() => ({ ok: false, message: "服务器响应异常" }));
+        if (!r.ok || !res.ok) {
+          lobbyHint.textContent = res.message || ("上传失败（HTTP " + r.status + "）");
           return;
         }
         lobbyHint.textContent = "已加入本地 AI：" + res.name;
@@ -790,6 +826,22 @@
         const names = msg.game_type === "xiangqi" ? { w: "红方", b: "黑方" } : { w: "白方", b: "黑方" };
         const who = msg.side === "b" ? names.b : names.w;
         const name = msg.engine_name || msg.engine;
+        // QUEEN 的解说是一整段英文结构化分析：顶部状态条只放一句摘要，
+        // 完整的五段按字段进右侧面板（和棋语同款气泡），不然会被挤成一行。
+        // 解析失败也照样进面板，避免整段被塞进单行。
+        const isQ = isQueen(msg.engine);
+        const sec = isQ ? queenSections(msg.comment) : null;
+        if (isQ && msg.comment) {
+          queenTalking = true;
+          const title = $("chatTitle");
+          if (title) title.textContent = name || "QUEEN 国象大模型";
+          commentEl.textContent = sec
+            ? `${who}/${name}：推荐着法 ${sec.BEST_MOVE || msg.move}`
+            : `${who}/${name}：${msg.comment}`.slice(0, 160);
+          syncChatBox();
+          appendChat("ai", name || "盘面接地模型", msg.comment);
+          return;
+        }
         commentEl.textContent = `${who}/${name}${msg.fallback ? "（兜底）" : ""}：${msg.comment || msg.move}`;
         if ((msg.engine === "board-llm" || isBoardLlm(msg.engine) ||
           msg.engine === "base-llm" || isBaseLlm(msg.engine)) && msg.comment) {
@@ -818,9 +870,12 @@
       if (Array.isArray(msg.chat_log) && msg.chat_log.length) {
         renderChatLog(msg.chat_log);
         chatGreeted = true;
+        // 刷新/重连时没有 engine 字段，靠文本特征认出 QUEEN 的解说。
+        queenTalking = msg.chat_log.some((m) => m && m.from === "ai" && queenSections(m.text));
       } else if (Array.isArray(msg.chat_log) && !(msg.history && msg.history.length)) {
         if (chatLogEl) chatLogEl.innerHTML = "";
         chatGreeted = false;
+        queenTalking = false;
       }
       syncChatBox();
     } catch (err) {
@@ -828,6 +883,39 @@
       commentEl.textContent = "局面刷新出错，请再来一局或刷新";
       console.error(err);
     }
+  }
+
+  // 官方国象权重使用下划线标签；本项目象棋/揭棋输出统一为带空格的五字段。
+  const QUEEN_FIELDS = [
+    ["ANALYSIS", "ANALYSIS", "分析"],
+    ["BEST_MOVE", "BEST MOVE", "推荐着法"],
+    ["CRITICAL_LINE", "CRITICAL LINE", "关键变例"],
+    ["PROMISING_MOVES", "PROMISING MOVES", "候选着法"],
+    ["EVALUATION", "EVALUATION", "局面评估"],
+  ];
+
+  // 按行首标签把盘面接地的解说切成五段；不是该协议时返回 null。
+  function queenSections(text) {
+    const src = String(text || "");
+    if (!/^\s*ANALYSIS:/.test(src) ||
+        !(src.includes("BEST_MOVE:") || src.includes("BEST MOVE:"))) return null;
+    const marks = [];
+    QUEEN_FIELDS.forEach(([key, label]) => {
+      const re = new RegExp("(?:^|\\n)" + label.replace(/ /g, "\\s+") + ":", "g");
+      let m;
+      while ((m = re.exec(src)) !== null) {
+        marks.push({ key, label, at: m.index + (m[0][0] === "\n" ? 1 : 0) });
+      }
+    });
+    if (!marks.length) return null;
+    marks.sort((a, b) => a.at - b.at);
+    const out = {};
+    marks.forEach((mk, i) => {
+      const end = i + 1 < marks.length ? marks[i + 1].at : src.length;
+      const body = src.slice(mk.at, end).replace(new RegExp("^" + mk.label.replace(/ /g, "\\s+") + ":"), "").trim();
+      if (!out[mk.key] || body.length > out[mk.key].length) out[mk.key] = body;
+    });
+    return out;
   }
 
   function appendChat(kind, who, text) {
@@ -838,7 +926,27 @@
     w.className = "who";
     w.textContent = who + "：";
     p.appendChild(w);
-    p.appendChild(document.createTextNode(text));
+    const sec = kind === "ai" ? queenSections(text) : null;
+    if (sec) {
+      // <p> 里塞块级元素会被浏览器自动闭合，所以每段用 display:block 的 span。
+      p.classList.add("queen");
+      QUEEN_FIELDS.forEach(([en, _label, zh]) => {
+        if (!sec[en]) return;
+        const row = document.createElement("span");
+        row.className = "queen-field";
+        const lab = document.createElement("span");
+        lab.className = "queen-label";
+        lab.textContent = zh;
+        const body = document.createElement("span");
+        body.className = "queen-text";
+        body.textContent = sec[en];
+        row.appendChild(lab);
+        row.appendChild(body);
+        p.appendChild(row);
+      });
+    } else {
+      p.appendChild(document.createTextNode(text));
+    }
     chatLogEl.appendChild(p);
     chatLogEl.scrollTop = chatLogEl.scrollHeight;
   }

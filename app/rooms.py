@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import secrets
 import time
@@ -10,11 +11,14 @@ from typing import Any
 
 from fastapi import WebSocket
 
-from app.ai import base_llm, board_llm, choose_move, list_engines, narrator
+from app.ai import base_llm, board_llm, choose_move, grounded, list_engines, narrator
 from app.ai.base import MoveRequest
+from app.ai.grounded_board import normalize_grounded_id
 from app.catalog import ai_profile, clamp_level, mode_info
 from app.config import MAX_CLIENTS, MAX_CLIENTS_PER_ROOM, MAX_ROOMS
 from app.game import create_game
+
+logger = logging.getLogger(__name__)
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -47,6 +51,11 @@ def _is_chat_llm(engine_id: str | None) -> bool:
     return _is_board_llm(engine_id) or _is_base_llm(engine_id)
 
 
+def _is_grounded_board(engine_id: str | None) -> bool:
+    """盘面接地引擎自带结构化解说，它自己就是解说来源。"""
+    return normalize_grounded_id(engine_id) is not None
+
+
 def _llm_name() -> str:
     try:
         return board_llm().name
@@ -70,7 +79,7 @@ def _persist(room: Room) -> None:
 
         save_room(room)
     except Exception as exc:
-        print(f"对局记录写入失败：{exc}", flush=True)
+        logger.warning("对局记录写入失败：%s", exc)
 
 
 def _engine_label(engine_id: str, mode: str) -> str:
@@ -446,8 +455,12 @@ class RoomManager:
                 level=level,
                 extra=extra,
             )
-            if _is_chat_llm(engine_id):
-                chat_engine, chat_name = _chat_llm(engine_id)
+            if _is_chat_llm(engine_id) or _is_grounded_board(engine_id):
+                if _is_grounded_board(engine_id):
+                    q = grounded(engine_id)
+                    chat_engine, chat_name = q, q.name
+                else:
+                    chat_engine, chat_name = _chat_llm(engine_id)
                 await self.broadcast(room, {
                     "type": "ai_thinking",
                     "engine": chat_engine.id,
@@ -495,7 +508,16 @@ class RoomManager:
                 )
             moved = True
             comment = resp.comment
-            if not _is_chat_llm(resp.engine):
+            if _is_grounded_board(resp.engine):
+                # 盘面接地模型输出的结构化解说本身就是解说来源：通用解说会把
+                # 它整句覆盖掉，正好盖住要展示的内容，这里直接落盘。
+                room.chat_log.append({
+                    "from": "ai", "name": _engine_label(resp.engine, mode), "side": side,
+                    "text": comment, "move": resp.move,
+                })
+                room.chat_log = room.chat_log[-40:]
+                _persist(room)
+            elif not _is_chat_llm(resp.engine):
                 n = narrator()
                 if n.available():
                     try:
@@ -536,7 +558,7 @@ class RoomManager:
             })
         except Exception as exc:
             moved = False
-            print(f"AI 行棋失败：{exc}", flush=True)
+            logger.warning("AI 行棋失败：%s", exc, exc_info=True)
         finally:
             room.ai_busy = False
             if moved and not room.closed and room.clients and not room.game.over and room.seats[room.game.side].kind == "ai":
