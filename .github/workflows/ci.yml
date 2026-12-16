@@ -10,8 +10,6 @@ permissions:
 
 jobs:
   linux:
-    outputs:
-      new_notes: ${{ steps.preview.outputs.new_notes }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -21,7 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -32,18 +29,17 @@ jobs:
         run: |
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install numpy pyyaml
-      - run: bash scripts/check_ci.sh ${{ matrix.suite }}
-      - name: Check for the first addition of the preview notes
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Zhang-zu-hao/FunLLMDuelBoard'
-        id: preview
+      - name: Check source package contents
+        if: matrix.suite == 'web'
         run: |
-          if git diff --name-only --diff-filter=A HEAD^1 HEAD -- releases/v2.3.0-rc.1.md | grep -q .; then
-            echo "new_notes=true" >> "$GITHUB_OUTPUT"
-          fi
+          test -z "$(git ls-tree --name-only HEAD -- docs)"
+          bash scripts/package_preview.sh "$RUNNER_TEMP/package-check"
+      - run: bash scripts/check_ci.sh ${{ matrix.suite }}
 
   draft-preview:
     needs: linux
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Zhang-zu-hao/FunLLMDuelBoard' && needs.linux.outputs.new_notes == 'true'
+    # Refresh only on the push that removes the local documentation.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Zhang-zu-hao/FunLLMDuelBoard' && github.event.before == 'c330f4a6fc47cb91a507cdff723296f4cf5f109d'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -53,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -62,23 +59,23 @@ jobs:
           bash scripts/package_preview.sh "$RUNNER_TEMP/dist"
           cp "releases/$TAG.md" "$RUNNER_TEMP/notes.md"
           printf '\n源码提交为 `%s`。\n' "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
-      - name: Create one draft and download both attachments for verification
+      - name: Refresh the existing preview draft without the local documents
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           api="repos/$GITHUB_REPOSITORY"
-          gh api --paginate "$api/releases" --jq '.[].tag_name' > "$RUNNER_TEMP/releases.txt"
-          gh api --paginate "$api/tags" --jq '.[].name' >> "$RUNNER_TEMP/releases.txt"
-          if grep -Fxq "$TAG" "$RUNNER_TEMP/releases.txt"; then
-            echo 'Existing release or tag left untouched' >&2
-            exit 1
-          fi
-          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" \
-            --title "FunLLM Duel Board $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
-            "$RUNNER_TEMP/dist/llmdb-$TAG.tar.gz" "$RUNNER_TEMP/dist/SHA256SUMS"
-          id=$(gh api "$api/releases" | jq -er --arg tag "$TAG" --arg sha "$GITHUB_SHA" \
-            '.[] | select(.tag_name == $tag and .draft and .target_commitish == $sha) | .id')
+          id=484565187
+          gh api "$api/releases/$id" > "$RUNNER_TEMP/draft.json"
+          jq -e --arg tag "$TAG" --arg previous "$(git rev-parse HEAD^1)" '
+            .draft and .prerelease and .tag_name == $tag and .target_commitish == $previous
+            and ([.assets[].id] | sort) == [889759322, 889759327]
+          ' "$RUNNER_TEMP/draft.json" >/dev/null
+          test -z "$(git ls-tree --name-only HEAD -- docs)"
+          gh release upload "$TAG" "$RUNNER_TEMP/dist/llmdb-$TAG.tar.gz" \
+            "$RUNNER_TEMP/dist/SHA256SUMS" --clobber
+          gh api --method PATCH "$api/releases/$id" -F draft=true -F prerelease=true \
+            -f target_commitish="$GITHUB_SHA" -F body=@"$RUNNER_TEMP/notes.md" --silent
           mkdir "$RUNNER_TEMP/download"
           gh api "$api/releases/$id/assets" > "$RUNNER_TEMP/assets.json"
           for file in "llmdb-$TAG.tar.gz" SHA256SUMS; do

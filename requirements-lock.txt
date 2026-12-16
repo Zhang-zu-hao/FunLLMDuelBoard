@@ -8,7 +8,7 @@
 #
 # 注意：
 # - transformers 5.x 的 GradientCheckpointingLayer / apply_chat_template 行为
-#   与 4.x 不兼容（见 docs/LLMDB_AUDIT.md），
+#   与 4.x 不兼容，
 #   不要随手降级到 4.x；
 # - vllm 当前未安装；如需 vLLM rollout，请按
 #   https://docs.vllm.ai 选择与 torch 2.9 / CUDA 12.8 匹配的版本单独安装。

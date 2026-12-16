@@ -31,9 +31,7 @@ runs/
 models/
 swanlog/
 swanlab/
-docs/paper/*.full.md
-docs/paper/*.pdf
-/docs/迁移*传输清单*
+/docs/
 *.ckpt
 *.pem
 *.key

@@ -17,7 +17,7 @@ python3 -m train.learner.sft --help
 
 | 任务 | 入口 | 产物或说明 |
 | --- | --- | --- |
-| 国象战术候选排序 | [国象战术实验](../docs/CHESS_AGENT.md) | 基座、LoRA 和试走对照 |
+| 国象战术候选排序 | [国象战术训练配置](../configs/train/chess_tactics.yaml) | 基座、LoRA 和试走对照 |
 | 四棋着法监督 | `bash scripts/move_sft/build_chess.sh`，随后运行 `bash scripts/move_sft/train.sh chess 2` | `$LLMDB_EXP/data/play/chess/`，可换用 xiangqi、go、gomoku |
 | 按棋种训练棋语模型 | `bash scripts/joint_sft_v1/build_chess.sh`，随后运行 `bash scripts/joint_sft_v1/train_chess_2gpu.sh` | `FOUR_ROOT` 默认是 `$LLMDB_EXP/four_games` |
 | 混合棋谱监督 | `bash scripts/prepare_llmdb_sft.sh`，随后运行 `bash scripts/train_llmdb_2gpu.sh` | 准备阶段会下载外部数据。已有数据时设置 `SKIP_DOWNLOAD=1` |
