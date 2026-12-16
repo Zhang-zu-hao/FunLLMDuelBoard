@@ -1,0 +1,62 @@
+# 盘面接地五子棋参考实现：15 路配置。
+# 从本版本起 CLI 会真实加载本文件；显式命令行参数优先。
+game: gomoku15
+game_type: gomoku
+rule_set: free_gomoku
+board_shape: [15, 15]
+codec: grid_point
+base: artifacts/models/base/SmolLM3-3B
+exp_root: artifacts/grounded/gomoku15
+size: 15
+
+# 编码器（沉默专家）：先用威胁教师自对弈预训练，之后冻结
+encoder:
+  channels: 64
+  blocks: 15         # 对齐论文 Lc0 的 15 层；给出 16 个尺度供 16 块桥配对
+  out_dim: 1024      # 对齐 lc0 embedding_size=1024；桥的 K/V 由它投到 16*128
+  games: 400         # 自对弈局数（越大标签越全）
+  max_ply: 60
+  seconds: 900       # 预训练墙钟预算
+
+# 桥 + 解码器（严格对齐官方 DenseXAttn：全宽，无 GQA，FFN 为 2d + relu²）
+bridge:
+  bridges: 16        # 与解码器第 2i 层配对，插入在 0,2,...,30 层之前
+  num_heads: 16      # head_dim = hidden/16 = 128；n_kv_heads = n_heads
+  layer_stride: 2
+  use_ffn: true      # fc1: d→2d, relu², fc2: 2d→d（无 bias）
+
+# 域适配（论文 §3.2 / Table 9）：冻结编解码器，只训桥 + 新 token 嵌入
+domain:
+  stages: all
+  # Table 9：每阶段步数 50K/60K/30K/100K，bridge lr 1e-4/8e-5/7.5e-5/2e-4
+  # （token 嵌入 lr = 0.1×bridge；warmup 5%；末/峰 lr = 5%）
+  max_steps: 0           # 0 = 用上面的每阶段表；>0 则所有阶段都用该值
+  steps_scale: 1.0       # 想缩规模时乘这个系数（如 0.1 → 5K/6K/3K/10K）
+  lr: 0.0                # 0 = 用每阶段表；>0 则覆盖
+  lr_scale: 1.0
+  accum: 128             # effective batch = batch_size × accum = 256（论文口径）
+  batch_size: 2
+  max_len: 256           # 15 路的点 token（如 <o14>）比 9 路长，答案也更长
+  samples_per_stage: 4000
+
+# 种子 SFT 与迭代 SFT（论文 Table 12 / 13）：**解码器解冻**，独立学习率
+sft:
+  epochs_seed: 4         # Table 12：seed SFT 4 个 epoch（由 --epochs 控制）
+  decoder_lr: 1.0e-5     # 迭代 SFT；seed SFT 用 1e-6（--stage seed 自动取表）
+  token_lr: 1.0e-5       # 迭代 SFT；seed SFT 用 1e-6
+  accum: 16              # effective batch = 32（迭代）/ 16（seed）
+  batch_size: 2
+  max_len: 2048
+  schedule: constant     # 迭代 SFT：warmup 后恒定；seed：final/peak = 100%
+
+# 迭代搜索蒸馏（论文 §3.3）：SAMPLE→GENERATE→RECURSE→CONSOLIDATE→TRAIN
+distill:
+  rounds: 7              # 对应论文 7 轮 PAWN-1..PAWN-8
+  roots: 20000           # 每轮根局面
+  max_depth: 5           # 递归下探上限（论文 5 次）
+  # SAMPLE 数据源：Gomocup 15 路赛谱（gomocup2025/2026results.zip 里的 Freestyle15_*）
+
+# 评测（论文 §4）
+eval:
+  games: 32
+  max_ply: 60

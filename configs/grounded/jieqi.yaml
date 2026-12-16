@@ -1,0 +1,78 @@
+game: jieqi
+game_type: xiangqi
+rule_set: hidden_public_v1
+board_shape: [10, 9]
+codec: iccs
+base: artifacts/models/base/SmolLM3-3B
+exp_root: artifacts/grounded/jieqi
+
+encoder:
+  channels: 256
+  blocks: 15
+  out_dim: 1024
+  positions: 4096
+  max_ply: 40
+  max_steps: 2000
+  batch_size: 128
+  lr: 0.001
+  val_fraction: 0.1
+  min_val_positions: 32
+  oracle: pimc
+  worlds: 8
+  level: 5
+  time_sec: 0.05
+
+bridge:
+  bridges: 16
+  num_heads: 16
+  layer_stride: 2
+  use_ffn: true
+
+domain:
+  stages: all
+  max_steps: 0
+  steps_scale: 1.0
+  lr: 0.0
+  lr_scale: 1.0
+  accum: 128
+  batch_size: 2
+  max_len: 512
+  samples_per_stage: 4000
+  val_fraction: 0.1
+  eval_every: 250
+  patience: 5
+  min_delta: 0.0001
+
+sft:
+  epochs: 4
+  accum: 16
+  batch_size: 2
+  max_len: 2048
+  bridge_lr: 0.0
+  decoder_lr: 0.0
+  token_lr: 0.0
+  warmup_ratio: 0.05
+  weight_decay: 0.1
+  schedule: constant
+  train_decoder: true
+  save_decoder: true
+  val_fraction: 0.1
+
+distill:
+  rounds: 7
+  roots: 20000
+  max_depth: 5
+  blunder_threshold: 10.0
+  worlds: 8
+  level: 5
+  time_sec: 0.05
+  max_candidates: 3
+  temperature: 0.6
+  top_p: 0.95
+
+eval:
+  games: 32
+  positions: 200
+  games_per_opp: 8
+  max_ply: 160
+  privacy_positions: 100

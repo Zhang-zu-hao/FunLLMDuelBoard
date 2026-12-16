@@ -1,0 +1,37 @@
+seed: 20261207
+encoder:
+  steps: 800
+  batch_size: 64
+  channels: 256
+  blocks: 16
+  out_dim: 1024
+  policy_dim: 64
+  lr: 0.0002
+language:
+  teacher_positions: 1000
+  teacher_batch: 4
+  teacher_tokens: 216
+  min_accepted: 100
+  qa_steps: 120
+  seed_steps: 180
+  lora_rank: 16
+  batch_size: 2
+  accum: 2
+  max_len: 768
+distill:
+  rounds: 2
+  roots: 128
+  simulations: 80
+  verification_ms: 180
+  encoder_steps: 180
+  language_steps: 80
+arena:
+  pilot_pairs: 12
+  pilot_ms: 250
+  max_ply: 180
+  simulations: 96
+  formal_pairs: 300
+  formal_ms: 1000
+  formal_max_ply: 320
+  raw_positions: 32
+  eval_seed: 284012121
