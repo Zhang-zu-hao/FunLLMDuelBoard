@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from app.catalog import clamp_level
 
 from .base import AIEngine, MoveRequest, MoveResponse
@@ -10,10 +12,16 @@ from .heuristic import HeuristicEngine
 from .llm import LLMNarrator
 from .katago import KataGoEngine
 from .pikafish import PikafishEngine
+from .grounded_board import (
+    GROUNDED_DEFAULT_ID,
+    GroundedBoardEngine,
+    create_engines,
+    normalize_grounded_id,
+)
 from .rapfi import RapfiEngine
 from .stockfish import StockfishEngine
 from .variant_search import VariantSearchEngine
-from .zzh import ZzhEngine, list_local_checkpoints, resolve_pt
+from .policy_net import PolicyNetEngine, list_local_checkpoints, resolve_pt
 
 _pikafish: PikafishEngine | None = None
 _stockfish: StockfishEngine | None = None
@@ -23,9 +31,10 @@ _heuristic = HeuristicEngine()
 _http: HttpModelEngine | None = None
 _narrator = LLMNarrator()
 _variant = VariantSearchEngine()
-_zzh: ZzhEngine | None = None
+_policy_net: PolicyNetEngine | None = None
 _board_llm: BoardLLMEngine | None = None
 _base_llm: BaseLLMEngine | None = None
+_grounded: dict[str, GroundedBoardEngine] | None = None
 
 
 def pikafish() -> PikafishEngine:
@@ -63,11 +72,16 @@ def http_engine() -> HttpModelEngine:
     return _http
 
 
-def zzh() -> ZzhEngine:
-    global _zzh
-    if _zzh is None:
-        _zzh = ZzhEngine()
-    return _zzh
+def policy_net() -> PolicyNetEngine:
+    global _policy_net
+    if _policy_net is None:
+        _policy_net = PolicyNetEngine()
+    return _policy_net
+
+
+def zzh() -> PolicyNetEngine:
+    """旧名兼容，等价于 policy_net()。"""
+    return policy_net()
 
 
 def board_llm() -> BoardLLMEngine:
@@ -84,10 +98,27 @@ def base_llm() -> BaseLLMEngine:
     return _base_llm
 
 
+def grounded_engines() -> list[GroundedBoardEngine]:
+    global _grounded
+    if _grounded is None:
+        _grounded = {q.id: q for q in create_engines()}
+    return list(_grounded.values())
+
+
+def grounded(engine_id: str | None = None) -> GroundedBoardEngine:
+    qid = normalize_grounded_id(engine_id) or GROUNDED_DEFAULT_ID
+    return next(q for q in grounded_engines() if q.id == qid)
+
+
+# 旧名兼容（一个版本）
+queens = grounded_engines
+queen = grounded
+
+
 def list_engines(mode: str | None = None) -> list[dict]:
     pk = pikafish()
     http = http_engine()
-    z = zzh()
+    z = policy_net()
     llm = board_llm()
     base = base_llm()
     sf = stockfish()
@@ -96,6 +127,10 @@ def list_engines(mode: str | None = None) -> list[dict]:
     items = [
         {"id": pk.id, "name": pk.name, "available": pk.available(), "modes": ["xiangqi", "jieqi"], "kind": "builtin"},
         {"id": sf.id, "name": sf.name, "available": sf.available(), "modes": ["chess"], "kind": "builtin"},
+        *[
+            {"id": q.id, "name": q.name, "available": q.available(), "modes": sorted(q.modes), "kind": "builtin"}
+            for q in grounded_engines()
+        ],
         {"id": kg.id, "name": kg.name, "available": kg.available(), "modes": sorted(kg.modes), "kind": "builtin"},
         {"id": rf.id, "name": rf.name, "available": rf.available(), "modes": sorted(rf.modes), "kind": "builtin"},
         {"id": _variant.id, "name": _variant.name, "available": True, "modes": sorted(_variant.modes), "kind": "builtin"},
@@ -128,17 +163,22 @@ def resolve(engine_id: str | None, mode: str = "jieqi") -> AIEngine:
         "board-llm", "funny-llm", "棋语", "boardllm", "llmdb", "llmboard",
     ):
         return board_llm()
-    if eid.startswith("pt:") or eid in ("zzh", "selftrain"):
-        return zzh()
+    if eid.startswith("pt:") or eid in ("policy_net", "policy-net", "zzh", "selftrain"):
+        return policy_net()
     if eid in ("custom", "custom-http", "http") and http_engine().available():
         return http_engine()
     if eid in ("heuristic", "random"):
         return _heuristic
+    qid = normalize_grounded_id(eid)
+    if qid is not None:
+        engine = grounded(qid)
+        if mode in engine.modes:
+            return engine
     if eid == "stockfish" or (eid in ("auto", "") and mode == "chess" and stockfish().available()):
         return stockfish()
     if eid == "rapfi" or (eid in ("auto", "") and mode.startswith("gomoku") and rapfi().available()):
         return rapfi()
-    if eid == "katago" or (eid in ("auto", "") and mode.startswith("go") and katago().available()):
+    if eid == "katago" or (eid in ("auto", "") and mode in katago().modes and katago().available()):
         return katago()
     if eid in ("jieqi-search",) or (mode == "jieqi" and eid in ("variant-search", "variant")):
         return pikafish()
@@ -169,15 +209,17 @@ def choose_move(req: MoveRequest, engine_id: str | None = None) -> MoveResponse:
             req.legal_moves = filtered
     eid = (engine_id or "auto").lower()
     extra = dict(req.extra or {})
-    pt = resolve_pt(eid)
-    if pt is not None:
-        extra["checkpoint"] = str(pt)
-        req.extra = extra
-        zresp = zzh().choose_move(req)
-        if zresp.move and zresp.move in set(req.legal_moves):
-            return zresp
-        eid = "auto"
-        engine_id = "auto"
+    requested_pt = eid.startswith("pt:")
+    if requested_pt:
+        pt = resolve_pt(engine_id)
+        if pt is not None:
+            extra["checkpoint"] = str(pt)
+            zresp = policy_net().choose_move(replace(req, extra=extra))
+            if zresp.move and zresp.move in req.legal_moves:
+                return zresp
+        eid = engine_id = "auto"
+        if req.level == 99:
+            req.level = 10
     if eid.startswith("play-sft:"):
         family = eid.split(":", 1)[1]
         path = find_play_adapter(family)
@@ -201,8 +243,8 @@ def choose_move(req: MoveRequest, engine_id: str | None = None) -> MoveResponse:
             return resp
         eid = "auto"
         engine_id = "auto"
-    if eid in ("zzh", "selftrain") or (eid in ("auto", "") and req.level == 99):
-        zresp = zzh().choose_move(req)
+    if eid in ("policy_net", "policy-net", "zzh", "selftrain") or (eid in ("auto", "") and req.level == 99):
+        zresp = policy_net().choose_move(req)
         if zresp.move and zresp.move in set(req.legal_moves):
             return zresp
         req.level = 10
@@ -227,6 +269,8 @@ def choose_move(req: MoveRequest, engine_id: str | None = None) -> MoveResponse:
         fb.fallback = True
         fb.comment = resp.comment or "着法非法，兜底"
         return fb
+    if requested_pt:
+        resp.fallback = True
     return resp
 
 
@@ -245,3 +289,5 @@ def shutdown() -> None:
         _rapfi.close()
     if _http:
         _http.close()
+    for q in grounded_engines():
+        q.close()

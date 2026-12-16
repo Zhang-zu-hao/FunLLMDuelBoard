@@ -232,10 +232,12 @@ class JieqiGame:
             ch = grid[r][f]
             if not ch or color_of(ch) != color or self.effective_type(f, r) != "N":
                 continue
+            # The offsets run from the attacked square to the knight. The
+            # blocking leg is one step from the knight, not from its target.
             if abs(df) == 2:
-                leg = (tf + df // 2, tr)
+                leg = (f - df // 2, r)
             else:
-                leg = (tf, tr + dr // 2)
+                leg = (f, r - dr // 2)
             if grid[leg[1]][leg[0]] == "":
                 return True
         for df, dr in ((2, 2), (2, -2), (-2, 2), (-2, -2)):
@@ -387,7 +389,10 @@ class JieqiGame:
         )
         must_filter = in_chk or king_move or on_king_line or near_king_diag or kp is None
         for tf, tr in raw:
-            if not must_filter:
+            # Entering a king's line can supply an enemy cannon with a
+            # missing screen even when the origin was outside that line.
+            on_target_line = kp is not None and (tf == kp[0] or tr == kp[1])
+            if not must_filter and not on_target_line:
                 safe.append((tf, tr))
                 continue
             cap = grid[tr][tf]

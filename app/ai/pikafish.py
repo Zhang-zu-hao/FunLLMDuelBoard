@@ -38,7 +38,7 @@ class PikafishEngine:
         try:
             probe = subprocess.run(
                 [str(self.path)], input="uci\nquit\n", text=True,
-                capture_output=True, timeout=3.0, cwd=str(self.path.parent),
+                capture_output=True, timeout=10.0, cwd=str(self.path.parent),
             )
             self._availability = "uciok" in (probe.stdout or "")
         except (OSError, subprocess.SubprocessError):
