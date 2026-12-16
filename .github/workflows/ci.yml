@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   linux:
+    outputs:
+      new_notes: ${{ steps.preview.outputs.new_notes }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -18,6 +20,9 @@ jobs:
         suite: [web, cpu]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -28,3 +33,69 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install numpy pyyaml
       - run: bash scripts/check_ci.sh ${{ matrix.suite }}
+      - name: Check for the first addition of the preview notes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Zhang-zu-hao/FunLLMDuelBoard'
+        id: preview
+        run: |
+          if git diff --name-only --diff-filter=A HEAD^1 HEAD -- releases/v2.3.0-rc.1.md | grep -q .; then
+            echo "new_notes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  draft-preview:
+    needs: linux
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Zhang-zu-hao/FunLLMDuelBoard' && needs.linux.outputs.new_notes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: v2.3.0-rc.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package the reviewed commit
+        run: |
+          bash scripts/package_preview.sh "$RUNNER_TEMP/dist"
+          cp "releases/$TAG.md" "$RUNNER_TEMP/notes.md"
+          printf '\n源码提交为 `%s`。\n' "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
+      - name: Create one draft and download both attachments for verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          gh api --paginate "$api/releases" --jq '.[].tag_name' > "$RUNNER_TEMP/releases.txt"
+          gh api --paginate "$api/tags" --jq '.[].name' >> "$RUNNER_TEMP/releases.txt"
+          if grep -Fxq "$TAG" "$RUNNER_TEMP/releases.txt"; then
+            echo 'Existing release or tag left untouched' >&2
+            exit 1
+          fi
+          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "FunLLM Duel Board $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP/dist/llmdb-$TAG.tar.gz" "$RUNNER_TEMP/dist/SHA256SUMS"
+          id=$(gh api "$api/releases" | jq -er --arg tag "$TAG" --arg sha "$GITHUB_SHA" \
+            '.[] | select(.tag_name == $tag and .draft and .target_commitish == $sha) | .id')
+          mkdir "$RUNNER_TEMP/download"
+          gh api "$api/releases/$id/assets" > "$RUNNER_TEMP/assets.json"
+          for file in "llmdb-$TAG.tar.gz" SHA256SUMS; do
+            asset=$(jq -er --arg file "$file" '.[] | select(.name == $file) | .id' "$RUNNER_TEMP/assets.json")
+            gh api -H 'Accept: application/octet-stream' "$api/releases/assets/$asset" > "$RUNNER_TEMP/download/$file"
+            cmp "$RUNNER_TEMP/dist/$file" "$RUNNER_TEMP/download/$file"
+          done
+      - name: Install and replay from the downloaded archive
+        run: |
+          cd "$RUNNER_TEMP/download"
+          sha256sum -c SHA256SUMS
+          tar -xzf "llmdb-$TAG.tar.gz"
+          cd "llmdb-$TAG"
+          python -m venv "$RUNNER_TEMP/replay"
+          source "$RUNNER_TEMP/replay/bin/activate"
+          python -m pip install -r requirements-test.txt
+          bash scripts/check_ci.sh web
+          python -m eval.chess_agent replay --trace examples/chess/traces.jsonl \
+            --strategy sft --puzzle 004JD --html runs/corrected.html
+          test -s runs/corrected.html
