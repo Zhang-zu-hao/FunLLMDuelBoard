@@ -85,7 +85,7 @@ def idle(threshold_mb: int = 2048, ignore_pids: set[int] | None = None) -> tuple
         cmd = pid_cmdline(a["pid"]) + " " + (a.get("name") or "")
         if owner and me and owner != me:
             others.append(f"{owner}:{a['pid']}")
-        elif "gomoku_llm" in cmd:
+        elif "gomoku_language." in cmd:
             mine_this.append(a["pid"])
         else:
             mine_other.append(f"{owner or me}:{a['pid']}")
@@ -94,7 +94,7 @@ def idle(threshold_mb: int = 2048, ignore_pids: set[int] | None = None) -> tuple
     if mine_other:
         return False, "本用户其他 GPU 任务: " + ", ".join(mine_other[:8])
     if mine_this:
-        return True, f"本任务已在卡上 pids={mine_this} used={used}"
+        return False, f"已有五子棋任务在卡上 pids={mine_this} used={used}"
     if any(m > threshold_mb for m in used):
         return False, f"显存未空闲 {used} MiB"
     return True, f"两卡空闲 used={used} MiB"

@@ -9,23 +9,7 @@ four_root_dir() {
 }
 
 four_python() {
-  local fb_py="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-}}"
-  if [[ -n "$fb_py" && -x "$fb_py" ]]; then
-    echo "$fb_py"
-    return
-  fi
-  local candidate
-  for candidate in \
-    /data/zhangzuhao/miniconda3/envs/LLMDB/bin/python \
-    /data/zhangzuhao/miniconda3/envs/EasyEdit/bin/python
-  do
-    if [[ -x "$candidate" ]]; then
-      echo "$candidate"
-      return
-    fi
-  done
-  echo "找不到 LLMDB 的 Python，请设置 LLMDB_PYTHON" >&2
-  return 1
+  command -v "${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-python3}}"
 }
 
 # 打印当前空闲 GPU 序号，每行一个。

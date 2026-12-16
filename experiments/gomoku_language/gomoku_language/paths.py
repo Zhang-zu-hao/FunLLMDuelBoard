@@ -4,15 +4,18 @@ import os
 from pathlib import Path
 
 PKG_ROOT = Path(__file__).resolve().parents[1]
-PROJECT_ROOT = PKG_ROOT.parent
-EXP_ROOT = Path(os.environ.get("GOMOKU_LLM_EXP", "/data/zhangzuhao/experiments/gomoku_llm"))
-DATASET_ROOT = Path(os.environ.get("GOMOKU_LLM_DATASETS", "/data/zhangzuhao/datasets/gomoku_llm"))
+PROJECT_ROOT = PKG_ROOT.parents[1]
+ARTIFACTS = Path(os.environ.get("LLMDB_EXP") or os.environ.get("LLMBOARD_EXP") or PROJECT_ROOT / "artifacts")
+EXP_ROOT = Path(os.environ.get("GOMOKU_LLM_EXP") or ARTIFACTS / "gomoku_language")
+DATASET_ROOT = Path(os.environ.get("GOMOKU_LLM_DATASETS") or ARTIFACTS / "datasets" / "gomoku_language")
+EXISTING_DATA = Path(os.environ.get("LLMDB_DATA") or ARTIFACTS / "data")
+MODEL_ROOT = Path(os.environ.get("LLMDB_MODELS") or ARTIFACTS / "models") / "base"
 
 DEFAULT_MODELS = [
     os.environ.get("GOMOKU_LLM_MODEL", "").strip(),
-    "/data/zhangzuhao/models/Qwen3-8B",
-    "/data/zhangzuhao/models/Qwen2.5-7B-Instruct",
-    "/data/zhangzuhao/models/Llama-3.1-8B-Instruct",
+    str(MODEL_ROOT / "Qwen3-8B"),
+    str(MODEL_ROOT / "Qwen2.5-7B-Instruct"),
+    str(MODEL_ROOT / "Llama-3.1-8B-Instruct"),
 ]
 
 

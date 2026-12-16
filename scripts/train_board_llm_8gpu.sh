@@ -4,19 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-PY="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-}}"
-if [[ -z "$PY" ]]; then
-  for c in \
-    /data/zhangzuhao/miniconda3/envs/LLMDB/bin/python \
-    /data/zhangzuhao/miniconda3/envs/EasyEdit/bin/python \
-    python3
-  do
-    if [[ -x "$c" ]]; then
-      PY="$c"
-      break
-    fi
-  done
-fi
+PY="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-python3}}"
 export PYTHONPATH="$ROOT:${PYTHONPATH:-}"
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}"
 export NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
@@ -24,7 +12,7 @@ export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 export PYTORCH_ALLOC_CONF="${PYTORCH_ALLOC_CONF:-expandable_segments:True}"
 export TOKENIZERS_PARALLELISM=false
 
-EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}"
+EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-$ROOT/artifacts}}"
 mkdir -p "$EXP"/{data,models,runs}
 export LLMDB_EXP="$EXP"
 DATA="${DATA:-$EXP/data/sft_mix.jsonl}"

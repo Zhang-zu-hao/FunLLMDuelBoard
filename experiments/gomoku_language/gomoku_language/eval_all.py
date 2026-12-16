@@ -14,10 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gomoku_llm.dataset import apply_template
-from gomoku_llm.gomoku_engine import Gomoku, teacher_move, xy_to_move
-from gomoku_llm.paths import EXP_ROOT, resolve_base_model
-from gomoku_llm.prompts import build_messages, observe
+from gomoku_language.dataset import apply_template
+from gomoku_language.gomoku_engine import Gomoku, teacher_move, xy_to_move
+from gomoku_language.paths import EXP_ROOT, resolve_base_model
+from gomoku_language.prompts import build_messages, observe
 
 
 ACTION_RE = re.compile(r'"action"\s*:\s*"(.*?)"')

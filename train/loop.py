@@ -23,6 +23,7 @@ from app.game import create_game
 from train.device import describe, torch_device
 from train.infer import encode_game, move_index
 from train.net import PolicyNet, build_net
+from train.outcome import side_value
 
 MODES = ["jieqi", "xiangqi", "anqi", "zhencha", "manchu", "bawang", "wuhu"]
 SHARE = {
@@ -118,11 +119,10 @@ def gpu_selfplay(
         logits = logits.float().cpu()
         for i, (game, traj, ply, _side0) in enumerate(chunk):
             if game.over or ply >= max_ply:
-                z = 1.0 if game.winner in ("w", "b") else 0.0
-                for x, idx, side in traj:
+                for x, idx, side in (traj if game.over else ()):
                     xs.append(x)
                     ys.append(idx)
-                    vs.append(z if side == game.winner else (-z if z else 0.0))
+                    vs.append(side_value(game.winner, side))
                 finished += 1
                 spawn()
                 continue
@@ -143,12 +143,11 @@ def gpu_selfplay(
             print(f"  gpu-selfplay {mode} done={finished}/{n_games} live={len(pending)} pos={len(xs)}", flush=True)
 
     for game, traj, ply, _ in pending:
-        z = 1.0 if game.over and game.winner in ("w", "b") else 0.0
-        for x, idx, side in traj:
+        for x, idx, side in (traj if game.over else ()):
             xs.append(x)
             ys.append(idx)
-            vs.append(z if side == game.winner else (-z if z else 0.0))
-        finished += 1
+            vs.append(side_value(game.winner, side))
+        finished += int(game.over)
 
     if not xs:
         return None, 0
@@ -194,7 +193,9 @@ def fit_gpu(net, opt, scaler, buf, device, batch_size: int, deadline: float):
         opt.zero_grad(set_to_none=True)
         with torch.autocast(device_type="cuda", enabled=device.type == "cuda"):
             logits, val = net(bx)
-            loss = F.cross_entropy(logits, by) + F.mse_loss(val, bv)
+            wins = bv.flatten().eq(1)
+            policy = F.cross_entropy(logits, by, reduction="none")
+            loss = (policy * wins).sum() / wins.sum().clamp_min(1) + F.mse_loss(val, bv)
         if scaler is not None:
             scaler.scale(loss).backward()
             scaler.step(opt)
@@ -217,7 +218,9 @@ def fit_gpu(net, opt, scaler, buf, device, batch_size: int, deadline: float):
 
 def _save(net: PolicyNet, out: Path, mode: str, games: int):
     out.parent.mkdir(parents=True, exist_ok=True)
-    cpu = {k: v.detach().float().cpu().half() for k, v in net.state_dict().items()}
+    cpu = {k: (v.half() if v.is_floating_point() else v).detach().cpu()
+           for k, v in net.state_dict().items()}
+    tmp = out.with_suffix(out.suffix + ".tmp")
     torch.save({
         "model": cpu,
         "mode": mode,
@@ -227,7 +230,8 @@ def _save(net: PolicyNet, out: Path, mode: str, games: int):
         "arch": "resnet_from_to_v2",
         "net_cfg": net.cfg(),
         "games": games,
-    }, out)
+    }, tmp)
+    tmp.replace(out)
     print(f"已保存 {out}  games={games}  size={out.stat().st_size/1e6:.1f}MB", flush=True)
 
 
@@ -249,7 +253,9 @@ def train_mode(mode: str, out: Path, budget_sec: float | None, batch_size: int, 
         sp_sec = min(75.0, max(20.0, remain * 0.22))
         fit_sec = remain - sp_sec
         if fit_sec < 15 and buf is not None:
-            fit_gpu(net, opt, scaler, buf, device, batch_size, deadline - 5)
+            steps, _ = fit_gpu(net, opt, scaler, buf, device, batch_size, deadline - 5)
+            if steps:
+                _save(net, out, mode, games_total)
             break
         extra, n = gpu_selfplay(
             mode,
@@ -259,15 +265,16 @@ def train_mode(mode: str, out: Path, budget_sec: float | None, batch_size: int, 
             max_ply=80,
             play_batch=play_batch,
             temperature=0.85,
-            deadline=time.time() + sp_sec,
+            deadline=min(time.time() + sp_sec, deadline),
         )
         games_total += n
         buf = _append_buffer(buf, extra, BUFFER_CAP)
         if buf is not None:
             print(f"  buffer={buf[0].size(0)}  cycle={cycle}", flush=True)
-            fit_gpu(net, opt, scaler, buf, device, batch_size, time.time() + max(20.0, fit_sec * 0.9))
+            steps, _ = fit_gpu(net, opt, scaler, buf, device, batch_size, min(deadline, time.time() + max(20.0, fit_sec * 0.9)))
+            if steps:
+                _save(net, out, mode, games_total)
         cycle += 1
-        _save(net, out, mode, games_total)
     if buf is None:
         print("无样本")
         return
@@ -282,7 +289,7 @@ def main():
     p.add_argument("--batch-size", type=int, default=4096)
     p.add_argument("--play-batch", type=int, default=256)
     p.add_argument("--play-games", type=int, default=2048)
-    p.add_argument("--out-dir", default=str(ROOT / "engines" / "zzh"))
+    p.add_argument("--out-dir", default=str(ROOT / "engines" / "policy_net"))
     args = p.parse_args()
     if not torch.cuda.is_available():
         raise SystemExit("需要 CUDA GPU")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用法：bash scripts/play_sft/train.sh <chess|xiangqi|go|gomoku> <1|2|8>
+# 用法：bash scripts/move_sft/train.sh <chess|xiangqi|go|gomoku> <1|2|8>
 # 只使用空闲显卡。不会覆盖 models/best/board-llm。
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -8,7 +8,7 @@ cd "$PLAY_ROOT"
 GAME="${1:-}"
 NGPU="${2:-}"
 if [[ -z "$GAME" || -z "$NGPU" ]]; then
-  echo "用法: bash scripts/play_sft/train.sh <chess|xiangqi|go|gomoku> <1|2|8>" >&2
+  echo "用法: bash scripts/move_sft/train.sh <chess|xiangqi|go|gomoku> <1|2|8>" >&2
   exit 1
 fi
 case "$NGPU" in
@@ -17,7 +17,7 @@ case "$NGPU" in
 esac
 
 PY="$(play_python)"
-EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}"
+EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-$PLAY_ROOT/artifacts}}"
 export LLMDB_EXP="$EXP"
 export PYTHONPATH="$PLAY_ROOT:${PYTHONPATH:-}"
 export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
@@ -34,7 +34,7 @@ export MASTER_ADDR="${MASTER_ADDR:-127.0.0.1}"
 DATA="${DATA:-$EXP/data/play/$GAME/sft.jsonl}"
 META="$EXP/data/play/$GAME/meta.json"
 if [[ ! -s "$DATA" || ! -s "$META" ]]; then
-  echo "[play-sft] 还没有 $GAME 的正式数据集。先运行 bash scripts/play_sft/build_${GAME}.sh" >&2
+  echo "[play-sft] 还没有 $GAME 的正式数据集。先运行 bash scripts/move_sft/build_${GAME}.sh" >&2
   exit 1
 fi
 if [[ "${PLAY_SFT_ALLOW_SMALL:-0}" != "1" ]]; then
@@ -58,10 +58,10 @@ if [[ -n "${MAX_STEPS:-}" ]]; then EXTRA+=(--max-steps "$MAX_STEPS"); fi
 if [[ -n "${EPOCHS:-}" ]]; then EXTRA+=(--epochs "$EPOCHS"); fi
 
 if [[ "$NGPU" == "1" ]]; then
-  exec "$PY" -m train.play_sft.train \
+  exec "$PY" -m train.move_sft.train \
     --game "$GAME" --config "$CFG" --distributed "$DIST" --data "$DATA" "${EXTRA[@]}"
 fi
 PORT="${MASTER_PORT:-29531}"
 exec "$PY" -m torch.distributed.run --standalone --nproc_per_node="$NGPU" --master_port="$PORT" \
-  -m train.play_sft.train \
+  -m train.move_sft.train \
   --game "$GAME" --config "$CFG" --distributed "$DIST" --data "$DATA" "${EXTRA[@]}"

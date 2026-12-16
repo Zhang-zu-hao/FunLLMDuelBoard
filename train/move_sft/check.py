@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from train.play_sft.common import SCHEMA, assistant_action, dataset_path, read_meta
-from train.play_sft.records import load_game, move_ok
+from train.move_sft.common import SCHEMA, assistant_action, dataset_path, read_meta
+from train.move_sft.records import load_game, move_ok
 
 
 def check(game: str, sample: int, seed: int) -> None:

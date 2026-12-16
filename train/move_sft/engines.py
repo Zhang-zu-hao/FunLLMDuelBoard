@@ -13,15 +13,15 @@ import threading
 import time
 from pathlib import Path
 
+from train.paths import EXP_ROOT
+
 # 构建进程即使被误导入，也不要看见显卡。训练入口不会导入本模块。
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
 _BESTMOVE_RE = re.compile(r"^\s*bestmove\s+(\S+)")
 _SCORE_RE = re.compile(r"score\s+(?:cp\s+)?(mate\s+)?(-?\d+)")
 
-EXP_ENGINES = Path(os.environ.get(
-    "LLMDB_EXT_ENGINES", "/data/zhangzuhao/experiments/llmdb/engines"
-))
+EXP_ENGINES = Path(os.environ.get("LLMDB_EXT_ENGINES") or EXP_ROOT / "engines")
 ROOT_ENGINES = Path(__file__).resolve().parents[2] / "engines"
 
 STOCKFISH = Path(os.environ.get(

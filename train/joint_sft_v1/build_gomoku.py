@@ -15,11 +15,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from train.paths import EXP_ROOT
+
 FILES = "abcdefghijklmnopqrs"
-ZIPS = [
-    Path("/data/zhangzuhao/datasets/gomoku_llm/gomocup/gomocup2025results.zip"),
-    Path("/data/zhangzuhao/datasets/gomoku_llm/gomocup/gomocup2026results.zip"),
-]
+GOMOCUP = Path(os.environ.get("GOMOKU_LLM_DATASETS") or EXP_ROOT / "datasets" / "gomoku_language") / "gomocup"
+ZIPS = [GOMOCUP / f"gomocup{year}results.zip" for year in (2025, 2026)]
 _TEXTS: list[tuple[str, str]] = []
 
 
@@ -57,8 +57,8 @@ def _to_move(x: int, y: int) -> str:
 
 
 def _worker(spec: tuple) -> dict:
-    from train.four.io_util import ShardWriter
-    from train.four.records import make_rows
+    from train.joint_sft_v1.io_util import ShardWriter
+    from train.joint_sft_v1.records import make_rows
     from train.game_ir.adapter import new_game
 
     start, end, shard_path, max_ply = spec
@@ -151,8 +151,8 @@ def _pick(game, rng: random.Random) -> str | None:
 
 
 def _selfplay(games: int, size: int, max_ply: int, shard: Path, seed: int) -> dict:
-    from train.four.io_util import ShardWriter
-    from train.four.records import make_rows
+    from train.joint_sft_v1.io_util import ShardWriter
+    from train.joint_sft_v1.records import make_rows
     from train.game_ir.adapter import new_game
 
     rng = random.Random(seed)
@@ -211,7 +211,7 @@ def main() -> None:
     parser.add_argument("--games19", type=int, default=int(os.environ.get("GOMOKU19_GAMES", "2000")))
     parser.add_argument("--max-ply", type=int, default=int(os.environ.get("GOMOKU_MAX_PLY", "28")))
     args = parser.parse_args()
-    from train.four.io_util import merge_shards, reset_shards
+    from train.joint_sft_v1.io_util import merge_shards, reset_shards
 
     global _TEXTS
     _TEXTS = _load_texts(args.games, 20260930)

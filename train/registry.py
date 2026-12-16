@@ -1,4 +1,4 @@
-"""candidate / best 注册，不覆盖线上 engines/zzh/*.pt。"""
+"""candidate / best 注册，不覆盖线上 engines/policy_net/*.pt。"""
 from __future__ import annotations
 
 import argparse
@@ -30,7 +30,7 @@ def promote(src: str, name: str = "board-llm") -> Path:
             shutil.rmtree(bak)
         dest.rename(bak)
     tmp.rename(dest)
-    live = ROOT / "engines" / "zzh" / name
+    live = ROOT / "engines" / "policy_net" / name
     if live.exists() or live.is_symlink():
         if live.is_dir() and not live.is_symlink():
             shutil.rmtree(live)

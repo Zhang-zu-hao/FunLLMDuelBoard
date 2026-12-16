@@ -20,19 +20,21 @@ from torch.utils.data import DataLoader, Subset
 
 from train.learner.common import distributed_info, is_main, load_config, merge_dict, require_world, train_sampler
 from train.paths import ensure_dirs, resolve_base_model
-from train.play_sft.common import (
+from train.move_sft.common import (
     assert_visible_gpus_quiet,
     candidates_dir,
     dataset_path,
     read_meta,
     runs_dir,
 )
-from train.replay.dataset import ChatSFTDataset, collate_pad
+from train.replay.dataset import ChatSFTDataset, collate_pad, unseen_validation
 
 
 def _indexes(rows: list[dict]) -> tuple[list[int], list[int]]:
     groups: dict[str, list[int]] = {}
     for index, row in enumerate(rows):
+        if row.get("split") == "test":
+            continue
         key = str(row.get("episode_id") or row.get("state") or index)
         groups.setdefault(key, []).append(index)
     train, val = [], []
@@ -54,7 +56,7 @@ def _indexes(rows: list[dict]) -> tuple[list[int], list[int]]:
                 val.append(index)
     if not train or not val:
         raise SystemExit("[play-sft] 训练集或验证集为空")
-    return train, val
+    return train, unseen_validation(rows.__getitem__, train, val)
 
 
 def _load(model_name: str, cfg: dict, local: int):
@@ -111,7 +113,7 @@ def _save(model, tokenizer, out_dir: Path, extra: dict) -> None:
 def _move_probe(model, tokenizer, rows: list[dict], indexes: list[int], local: int, limit: int) -> tuple[float, float]:
     """贪心生成一小批验证着法，返回准确率和合法率。"""
     from train.learner.parse import parse_reply
-    from train.play_sft.records import load_game, move_ok
+    from train.move_sft.records import load_game, move_ok
 
     if limit <= 0 or not indexes:
         return 0.0, 0.0
@@ -189,7 +191,7 @@ def train(cfg: dict) -> Path:
     game = cfg["game"]
     data = Path(cfg.get("data") or dataset_path(game))
     if not data.is_file():
-        raise SystemExit(f"[play-sft] 没有数据集 {data}。先运行 scripts/play_sft/build_{game}.sh")
+        raise SystemExit(f"[play-sft] 没有数据集 {data}。先运行 scripts/move_sft/build_{game}.sh")
     meta = {}
     meta_file = data.parent / "meta.json"
     if meta_file.is_file():
@@ -231,7 +233,7 @@ def train(cfg: dict) -> Path:
     accum = int(cfg.get("gradient_accumulation_steps", 8))
     total_steps = int(cfg.get("max_steps") or 0)
     if total_steps <= 0:
-        total_steps = max(1, (len(train_loader) * epochs + accum - 1) // accum)
+        total_steps = epochs * ((len(train_loader) + accum - 1) // accum)
     warmup = max(1, int(total_steps * float(cfg.get("warmup_ratio", 0.03))))
     base_lr = float(cfg.get("learning_rate", 2e-5))
 

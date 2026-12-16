@@ -26,7 +26,11 @@ def _read_prompts(path: Path, limit: int) -> list[dict]:
     rows = []
     with path.open(encoding="utf-8") as f:
         for line in f:
+            if not line.strip():
+                continue
             row = json.loads(line)
+            if row.get("split", "train") != "train":
+                continue
             if row.get("schema") == "play-sft-1" or row.get("task") in ("play", "chat", "compare", "tactic"):
                 rows.append(row)
             if limit and len(rows) >= limit:
@@ -39,6 +43,7 @@ def _read_prompts(path: Path, limit: int) -> list[dict]:
 def _load_policy(model_name: str, adapter: str | None, local: int, cfg: dict, trainable: bool = True):
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(adapter or model_name, trust_remote_code=True, padding_side="left")
+    tokenizer.truncation_side = "left"
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     dtype = torch.bfloat16
@@ -88,7 +93,9 @@ def _generate(model, tokenizer, prompts: list[str], cfg: dict, local: int) -> li
         **tok,
         do_sample=True,
         temperature=float(cfg.get("temperature", 0.9)),
-        top_p=0.95,
+        repetition_penalty=1.0,
+        top_p=1.0,
+        top_k=0,
         max_new_tokens=max_new,
         num_return_sequences=k,
         pad_token_id=tokenizer.pad_token_id,
@@ -114,22 +121,15 @@ def _generate(model, tokenizer, prompts: list[str], cfg: dict, local: int) -> li
     return grouped
 
 
-def _token_logprobs(model, prompt_ids: torch.Tensor, completion_ids: torch.Tensor) -> torch.Tensor:
+def _token_logprobs(model, prompt_ids: torch.Tensor, completion_ids: torch.Tensor, temperature: float = 1.0) -> torch.Tensor:
     """只返回 completion 每个 token 的 logprob。传入 DDP 模型时梯度会同步。"""
     if completion_ids.numel() == 0:
         return prompt_ids.new_zeros((1,), dtype=torch.float32)
     full = torch.cat([prompt_ids, completion_ids]).view(1, -1)
     attn = torch.ones_like(full)
     out = model(input_ids=full, attention_mask=attn)
-    logits = out.logits[:, :-1]
-    labels = full[:, 1:]
-    logp = F.log_softmax(logits.float(), dim=-1)
-    token_logp = logp.gather(-1, labels.unsqueeze(-1)).squeeze(-1)
-    start = max(int(prompt_ids.numel()) - 1, 0)
-    part = token_logp[0, start:]
-    if part.numel() == 0:
-        return token_logp[0, -1:]
-    return part
+    logits = out.logits[0, prompt_ids.numel() - 1:-1].float() / temperature
+    return F.log_softmax(logits, dim=-1).gather(1, completion_ids[:, None]).squeeze(1)
 
 
 def grpo_loss(
@@ -142,7 +142,7 @@ def grpo_loss(
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """按 token 计算 PPO 比值，再对 completion 取平均。
 
-    比值相对采样时的旧策略。KL 是 log π - log π_ref，加进损失才会拉回参考模型。
+    比值相对采样时的旧策略。用非负的逐 token KL 估计约束策略偏移。
     不把整段 logprob 求和后再做 exp，避免长回复把比值打成无穷大。
     """
     logp = logp.flatten()
@@ -158,7 +158,8 @@ def grpo_loss(
         kl = torch.zeros_like(logp)
     else:
         ref = logp_ref.flatten()[:n]
-        kl = logp - ref.detach()
+        delta = (ref.detach() - logp).clamp(max=20.0)
+        kl = torch.expm1(delta) - delta
     return (policy + kl_coef * kl).mean(), ratio.detach().mean(), kl.detach().mean()
 
 
@@ -169,7 +170,7 @@ def _legal_for_row(row: dict) -> tuple[list[str], bool]:
         return legal, True
     if row.get("state") and row.get("game") and row.get("schema") == "play-sft-1":
         try:
-            from train.play_sft.records import load_game
+            from train.move_sft.records import load_game
             return list(load_game(row).legal_moves()), True
         except Exception:
             return legal, False
@@ -226,6 +227,7 @@ def train(cfg: dict) -> Path:
     clip = float(cfg.get("clip_range", 0.2))
     k = int(cfg.get("num_generations", 8))
     # 采样可以用底层模块；反传必须走 DDP 包装器。
+    temperature = float(cfg.get("temperature", 0.9))
     infer_model = model.module if hasattr(model, "module") else model
     out_dir = Path(cfg.get("output_dir") or (CANDIDATE_DIR / run_id))
     t0 = time.time()
@@ -236,7 +238,8 @@ def train(cfg: dict) -> Path:
         if hasattr(model, "eval"):
             model.eval()
         groups = _generate(infer_model, tokenizer, prompts, cfg, local)
-        losses = []
+        opt.zero_grad(set_to_none=True)
+        loss_value = 0.0
         stats = []
         for row, _prompt, comps in zip(batch_rows, prompts, groups):
             legal, legal_complete = _legal_for_row(row)
@@ -254,25 +257,16 @@ def train(cfg: dict) -> Path:
             r = torch.tensor(rewards, device=f"cuda:{local}", dtype=torch.float32)
             adv = (r - r.mean()) / (r.std(unbiased=False) + 1e-6)
             # 旧策略和参考模型都在 eval 下取 logprob，和采样时的 dropout 状态一致。
-            old_logps = []
-            ref_logps = []
-            with torch.no_grad():
-                for sample in comps:
-                    old_logps.append(_token_logprobs(infer_model, sample["prompt_ids"], sample["completion_ids"]))
-                    if ref is not None:
-                        ref_logps.append(_token_logprobs(ref, sample["prompt_ids"], sample["completion_ids"]))
-            for sample, a, logp_old, logp_ref in zip(
-                comps, adv, old_logps, ref_logps or [None] * len(comps),
-            ):
-                logp = _token_logprobs(model, sample["prompt_ids"], sample["completion_ids"])
-                loss_i, _, _ = grpo_loss(logp, logp_old, logp_ref, a, clip, kl_coef)
-                losses.append(loss_i)
-        infer_model.train()
-        if hasattr(model, "train"):
-            model.train()
-        loss = torch.stack(losses).mean()
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
+            for sample, a in zip(comps, adv):
+                ids = sample["prompt_ids"], sample["completion_ids"]
+                with torch.no_grad():
+                    ref_lp = _token_logprobs(ref, *ids, temperature) if ref is not None else None
+                logp = _token_logprobs(model, *ids, temperature)
+                # 单次 on-policy 更新，所有候选反传完才更新参数。
+                loss_i, _, _ = grpo_loss(logp, logp.detach(), ref_lp, a, clip, kl_coef)
+                loss = loss_i / (len(batch_rows) * k)
+                loss.backward()
+                loss_value += loss.detach().item()
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
         if is_main() and step % 5 == 0:
@@ -280,7 +274,7 @@ def train(cfg: dict) -> Path:
             mean_r = sum(s["reward"] for s in stats) / max(1, len(stats))
             mem = torch.cuda.max_memory_allocated(local) / 2**30
             print(
-                f"[grpo] step={step}/{steps} loss={loss.item():.4f} R={mean_r:.3f} legal={legal_rate:.3f} "
+                f"[grpo] step={step}/{steps} loss={loss_value:.4f} R={mean_r:.3f} legal={legal_rate:.3f} "
                 f"K={k} mem={mem:.1f}GiB dt={time.time()-t0:.0f}s",
                 flush=True,
             )

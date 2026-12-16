@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-RAW = Path(os.environ.get("LLMDB_EXP", "/data/zhangzuhao/experiments/llmdb")) / "raw" / "chess"
+from train.paths import EXP_ROOT
+
+RAW = EXP_ROOT / "raw" / "chess"
 PGN = RAW / "lichess_2013-01.pgn"
 PUZZLES = RAW / "lichess_puzzles.csv"
 
@@ -46,8 +48,8 @@ def _split_pgn(text: str) -> list[str]:
 def _game_worker(spec: tuple) -> dict:
     import chess.pgn
 
-    from train.four.io_util import ShardWriter
-    from train.four.records import make_rows
+    from train.joint_sft_v1.io_util import ShardWriter
+    from train.joint_sft_v1.records import make_rows
     from train.game_ir.adapter import new_game
 
     start, end, shard_path, max_ply = spec
@@ -129,8 +131,8 @@ def _collect_puzzles(limit: int, min_rating: int, max_rating: int) -> list[tuple
 def _puzzle_worker(spec: tuple) -> dict:
     start, end, shard_path = spec
     from app.game.chess import ChessGame
-    from train.four.io_util import ShardWriter
-    from train.four.records import make_rows
+    from train.joint_sft_v1.io_util import ShardWriter
+    from train.joint_sft_v1.records import make_rows
 
     writer = ShardWriter(Path(shard_path))
     kept = 0
@@ -170,7 +172,7 @@ def main() -> None:
     if not PGN.is_file() or not PUZZLES.is_file():
         raise SystemExit(f"缺少原始棋谱: {PGN} 或 {PUZZLES}")
 
-    from train.four.io_util import merge_shards, reset_shards
+    from train.joint_sft_v1.io_util import merge_shards, reset_shards
 
     print(f"[chess] read {PGN}", flush=True)
     games = [text for text in _split_pgn(PGN.read_text(encoding="utf-8", errors="ignore")) if _elo_ok(text, args.min_elo)]

@@ -31,12 +31,12 @@ export MASTER_ADDR="${MASTER_ADDR:-127.0.0.1}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 export PYTORCH_ALLOC_CONF="${PYTORCH_ALLOC_CONF:-expandable_segments:True}"
 
-EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}"
+EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-$ROOT/artifacts}}"
 DATA_ROOT="${FOUR_ROOT:-$EXP/four_games}"
 DATA="$DATA_ROOT/$GAME/sft.jsonl"
 INDEX="$DATA_ROOT/$GAME/index.npz"
 if [[ ! -s "$DATA" || ! -s "$INDEX" ]]; then
-  echo "还没有 $GAME 的训练集。先运行: bash scripts/four/build_${GAME}.sh" >&2
+  echo "还没有 $GAME 的训练集。先运行: bash scripts/joint_sft_v1/build_${GAME}.sh" >&2
   exit 1
 fi
 
@@ -79,4 +79,4 @@ echo "[four] 日志 $LOG"
   2>&1 | tee -a "$LOG"
 
 echo "[four] 候选在 $OUT/final 与 $OUT/best。没有自动替换线上棋语。"
-echo "[four] 确认对局抽样没问题后，再执行: bash scripts/four/promote.sh $GAME $NGPU"
+echo "[four] 确认对局抽样没问题后，再执行: bash scripts/joint_sft_v1/promote.sh $GAME $NGPU"

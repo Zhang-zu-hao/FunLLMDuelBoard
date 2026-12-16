@@ -96,7 +96,9 @@ class DPODataset(Dataset):
             for line in f:
                 line = line.strip()
                 if line:
-                    self.rows.append(json.loads(line))
+                    row = json.loads(line)
+                    if row.get("split", "train") == "train":
+                        self.rows.append(row)
         if not self.rows:
             raise ValueError(f"空 DPO 数据: {path}")
         self.tokenizer = tokenizer

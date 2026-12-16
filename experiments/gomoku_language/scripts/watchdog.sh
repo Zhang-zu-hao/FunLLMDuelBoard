@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 # 等两张 A800 空闲后训练。不杀其他人进程。崩溃自动降 batch 重试。
 set -uo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export GOMOKU_LLM_PYTHON="${GOMOKU_LLM_PYTHON:-/data/zhangzuhao/miniconda3/envs/LLMDB/bin/python}"
-export GOMOKU_LLM_EXP="${GOMOKU_LLM_EXP:-/data/zhangzuhao/experiments/gomoku_llm}"
-export GOMOKU_LLM_DATASETS="${GOMOKU_LLM_DATASETS:-/data/zhangzuhao/datasets/gomoku_llm}"
-export GOMOKU_LLM_MODEL="${GOMOKU_LLM_MODEL:-/data/zhangzuhao/models/Qwen3-8B}"
-export SWANLAB_API_KEY="${SWANLAB_API_KEY:-uJasxSGWCwW9QONMLQox3}"
+source "$(dirname "$0")/env.sh"
+# SwanLab 上报密钥必须通过环境变量提供，不再硬编码在脚本中。
+if [ -z "${SWANLAB_API_KEY:-}" ]; then
+  echo "[watchdog] 警告：未设置 SWANLAB_API_KEY，SwanLab 上报可能被跳过（不影响本地训练）。" >&2
+fi
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1}"
-export PYTHONPATH="$ROOT:${PYTHONPATH:-}"
 export TOKENIZERS_PARALLELISM=false
 export PYTORCH_ALLOC_CONF="${PYTORCH_ALLOC_CONF:-expandable_segments:True}"
 export TORCH_NCCL_HEARTBEAT_TIMEOUT_SEC="${TORCH_NCCL_HEARTBEAT_TIMEOUT_SEC:-1800}"
@@ -40,7 +38,7 @@ is_done() {
 # 先 CPU 备数据，占不到 GPU
 if [[ ! -s "$GOMOKU_LLM_EXP/data/sft_mix.jsonl" ]]; then
   log "[watchdog] prepare data on CPU"
-  "$ROOT/scripts/prepare.sh" || log "[watchdog] prepare failed, retry later"
+  bash "$ROOT/scripts/prepare.sh" || log "[watchdog] prepare failed, retry later"
 fi
 
 attempt=0
@@ -49,7 +47,7 @@ while ! is_done; do
   idx=$(( attempt < ${#batches[@]} ? attempt - 1 : ${#batches[@]} - 1 ))
   export GOMOKU_LLM_BATCH="${batches[$idx]}"
   log "[watchdog] attempt=$attempt batch=$GOMOKU_LLM_BATCH"
-  "$GOMOKU_LLM_PYTHON" -m gomoku_llm.pipeline
+  "$GOMOKU_LLM_PYTHON" -m gomoku_language.pipeline
   rc=$?
   log "[watchdog] pipeline exit=$rc"
   if is_done; then

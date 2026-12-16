@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gomoku_llm.paths import DATASET_ROOT, EXP_ROOT, ensure_dirs
-from gomoku_llm.prompts import SYSTEM_PROMPT, assistant_payload
+from gomoku_language.paths import DATASET_ROOT, EXP_ROOT, ensure_dirs
+from gomoku_language.prompts import SYSTEM_PROMPT, assistant_payload
 
 TEXT_DIR = DATASET_ROOT / "text"
 

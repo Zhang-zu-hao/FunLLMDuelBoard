@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import random
 from pathlib import Path
 
 from app.ai.base import MoveRequest
@@ -13,7 +12,7 @@ from train.game_ir.schema import STANDARD_LLM_MODES
 
 _pikafish = None
 _stockfish = None
-_zzh = None
+_policy_engine = None
 _heuristic = HeuristicEngine()
 _pikafish_dead = False
 _stockfish_dead = False
@@ -38,6 +37,8 @@ def _pk():
 
 def _sf():
     global _stockfish
+    if _stockfish_dead:
+        return None
     if _stockfish is not None:
         return _stockfish
     raw = os.environ.get("STOCKFISH_BIN", "").strip()
@@ -61,11 +62,11 @@ def _sf():
 
 
 def _net():
-    global _zzh
-    if _zzh is None:
-        from app.ai.zzh import ZzhEngine
-        _zzh = ZzhEngine()
-    return _zzh
+    global _policy_engine
+    if _policy_engine is None:
+        from app.ai.policy_net import PolicyNetEngine
+        _policy_engine = PolicyNetEngine()
+    return _policy_engine
 
 
 def _req(game, legal: list[str], level: int) -> MoveRequest:
@@ -86,7 +87,7 @@ def _from_net(game, legal: list[str], level: int) -> str:
         if not z.available(mode):
             return ""
         resp = z.choose_move(_req(game, legal, level))
-        if resp.move in legal:
+        if resp.move in legal and not resp.fallback:
             return resp.move
     except Exception:
         return ""
@@ -94,11 +95,15 @@ def _from_net(game, legal: list[str], level: int) -> str:
 
 
 def teacher_move(game, legal: list[str], level: int = 6) -> str:
+    return teacher_label(game, legal, level)[0]
+
+
+def teacher_label(game, legal: list[str], level: int = 6) -> tuple[str, str]:
     global _pikafish_dead, _stockfish_dead
     if not legal:
-        return ""
+        return "", ""
     if legal == ["ready"] or (legal and all(x == "ready" or str(x).startswith("toggle:") for x in legal) and "ready" in legal):
-        return "ready"
+        return "ready", "rules"
     mode = getattr(game, "mode", "")
     think_ms = int(os.environ.get("LLMDB_TEACHER_MS", "0") or 0) or _TRAIN_MS.get(int(level or 6), 220)
     try:
@@ -111,44 +116,44 @@ def teacher_move(game, legal: list[str], level: int = 6) -> str:
                     if isinstance(eng, UCIEngine):
                         mv, _ = eng.best_move(game.fen(), movetime_ms=think_ms, searchmoves=legal if len(legal) <= 96 else None)
                         if mv in legal:
-                            return mv
+                            return mv, "pikafish"
                     resp = pk.choose_move(_req(game, legal, level))
                     if resp.move in legal:
-                        return resp.move
+                        return resp.move, resp.engine
                 except Exception:
                     _pikafish_dead = True
             net = _from_net(game, legal, level)
             if net:
-                return net
+                return net, "policy-net"
             resp = _heuristic.choose_move(_req(game, legal, level))
             if resp.move in legal:
-                return resp.move
+                return resp.move, resp.engine
         elif mode == "chess":
             sf = _sf()
             if sf is not None:
                 try:
                     mv, _ = sf.best_move(game.fen(), movetime_ms=think_ms)
                     if mv in legal:
-                        return mv
+                        return mv, "stockfish"
                 except Exception:
                     _stockfish_dead = True
             net = _from_net(game, legal, level)
             if net:
-                return net
+                return net, "policy-net"
             mv, _, _ = search_variant(game, legal, max(4, int(level or 6)))
             if mv in legal:
-                return mv
+                return mv, "variant-search"
         elif mode in STANDARD_LLM_MODES:
             net = _from_net(game, legal, level)
             if net:
-                return net
+                return net, "policy-net"
             mv, _, _ = search_variant(game, legal, max(4, int(level or 6)))
             if mv in legal:
-                return mv
+                return mv, "variant-search"
         else:
             mv, _, _ = search_variant(game, legal, level)
             if mv in legal:
-                return mv
+                return mv, "variant-search"
     except Exception:
         pass
-    return ""
+    return "", ""

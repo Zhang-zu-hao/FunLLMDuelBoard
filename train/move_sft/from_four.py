@@ -12,10 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from train.play_sft.common import MIN_ROWS, write_dataset
-from train.play_sft.records import load_game, make_record
-
-FOUR = Path("/data/zhangzuhao/experiments/llmdb/four_games")
+from train.joint_sft_v1.io_util import ROOT as FOUR
+from train.move_sft.common import MIN_ROWS, write_dataset
+from train.move_sft.records import load_game, make_record
 
 
 def _state(row: dict) -> str:

@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-RAW = Path("/data/zhangzuhao/experiments/llmdb/four_games/raw")
+from train.paths import EXP_ROOT
+
+RAW = Path(os.environ.get("FOUR_ROOT") or EXP_ROOT / "four_games") / "raw"
 ZIP_PATH = RAW / "xqdb_masters_40711_UCI_games.pgn.zip"
 PGN_PATH = RAW / "xqdb_masters_40711_UCI_games.pgn"
 MOVE_RE = re.compile(r"[a-iA-I][0-9][a-iA-I][0-9]")
@@ -51,8 +53,8 @@ def _load_games(text: str) -> list[list[str]]:
 
 
 def _worker(spec: tuple) -> dict:
-    from train.four.io_util import ShardWriter
-    from train.four.records import make_rows
+    from train.joint_sft_v1.io_util import ShardWriter
+    from train.joint_sft_v1.records import make_rows
     from train.game_ir.adapter import new_game
 
     start, end, shard_path, max_ply = spec
@@ -102,7 +104,7 @@ def main() -> None:
     parser.add_argument("--max-ply", type=int, default=int(os.environ.get("LLMDB_MAX_PLY", "28")))
     args = parser.parse_args()
     _ensure_pgn()
-    from train.four.io_util import merge_shards, reset_shards
+    from train.joint_sft_v1.io_util import merge_shards, reset_shards
 
     print(f"[xiangqi] load {PGN_PATH}", flush=True)
     games = _load_games(PGN_PATH.read_text(encoding="utf-8", errors="ignore"))

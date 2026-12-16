@@ -2,8 +2,10 @@
 # 四套数据可以同时造。每套默认 8 个进程，机器很忙时把 WORKERS 调小。
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$DIR/lib.sh"
+cd "$PLAY_ROOT"
 WORKERS="${WORKERS:-8}"
-LOG_DIR="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}/runs/play_sft"
+LOG_DIR="${LLMDB_EXP:-${LLMBOARD_EXP:-$PLAY_ROOT/artifacts}}/runs/play_sft"
 mkdir -p "$LOG_DIR"
 echo "[play-sft] 并行造四套数据，workers=$WORKERS，日志在 $LOG_DIR"
 fail=0
@@ -25,9 +27,9 @@ if (( fail != 0 )); then
   exit "$fail"
 fi
 echo "[play-sft] 四套构建结束。接着抽查："
-PY="$(bash -c "source '$DIR/lib.sh'; play_python")"
+PY="$(play_python)"
 export PYTHONPATH="$(cd "$DIR/../.." && pwd):${PYTHONPATH:-}"
 export CUDA_VISIBLE_DEVICES=""
 for game in chess xiangqi go gomoku; do
-  "$PY" -m train.play_sft.check --game "$game" --sample 200
+  "$PY" -m train.move_sft.check --game "$game" --sample 200
 done

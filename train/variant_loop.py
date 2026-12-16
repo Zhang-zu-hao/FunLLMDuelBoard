@@ -23,6 +23,7 @@ import torch.nn.functional as F
 from app.ai.variant_search import search_variant
 from app.game import create_game
 from train.device import torch_device
+from train.outcome import game_result, outcome_loss, side_value
 from train.variant_net import VariantPolicyNet, board_shape, encode_variant, move_index_variant
 
 MODES = ["chess", "go9", "go13", "go19", "gomoku15", "gomoku19"]
@@ -39,28 +40,30 @@ def _apply(game, move):
 
 def collect(mode, games, max_ply, level, device):
     rows = []
-    rng = random.Random(1009 + hash(mode) % 10000)
+    rng = random.Random(f"1009:{mode}")
     for i in range(games):
         game = create_game(mode, seed=i + 100)
         trajectory = []
         for _ in range(max_ply):
-            if game.over:
+            if game.over or getattr(game, "phase", "play") != "play":
                 break
             legal = game.legal_moves()
             if not legal:
                 break
             x = encode_variant(game)
             move, _score, _nodes = search_variant(game, legal, level)
+            target = move_index_variant(move, *board_shape(game), game_type=game.game_type)
+            side = game.side
             # Keep occasional alternatives so the net does not collapse to one
             # deterministic opening line while still following the teacher.
             if len(legal) > 3 and rng.random() < 0.08:
-                move = rng.choice(legal[: min(8, len(legal))])
-            trajectory.append((x, move_index_variant(move, *board_shape(game)), game.side))
+                move = rng.choice(legal)
             if not _apply(game, move):
                 break
-        outcome = game.winner if game.over else "draw"
+            trajectory.append((x, target, side))
+        outcome = game_result(game)
         for x, target, side in trajectory:
-            value = 0.0 if outcome == "draw" else (1.0 if side == outcome else -1.0)
+            value = side_value(outcome, side)
             rows.append((x, target, value))
         if (i + 1) % 16 == 0:
             print(f"  teacher-selfplay {mode} games={i + 1}/{games} positions={len(rows)}", flush=True)
@@ -82,7 +85,7 @@ def fit(net, data, device, seconds, batch_size):
         opt.zero_grad(set_to_none=True)
         with torch.autocast(device_type="cuda", enabled=device.type == "cuda"):
             logits, pred_value = net(x.index_select(0, idx))
-            loss = F.cross_entropy(logits, y.index_select(0, idx)) + F.mse_loss(pred_value, value.index_select(0, idx))
+            loss = F.cross_entropy(logits, y.index_select(0, idx)) + outcome_loss(pred_value, value.index_select(0, idx))
         if scaler:
             scaler.scale(loss).backward()
             scaler.step(opt)
@@ -98,14 +101,15 @@ def fit(net, data, device, seconds, batch_size):
 
 def save(net, out, mode, games):
     out.parent.mkdir(parents=True, exist_ok=True)
-    cpu = {key: value.detach().float().cpu().half() for key, value in net.state_dict().items()}
+    cpu = {key: (value.half() if value.is_floating_point() else value).detach().cpu()
+           for key, value in net.state_dict().items()}
     h, w = net.height, net.width
     blob = {
         "model": cpu,
         "mode": mode,
         "game_type": "chess" if mode == "chess" else "gomoku" if mode.startswith("gomoku") else "go",
         "board_shape": (h, w),
-        "move_encoding": "square_pair",
+        "move_encoding": "game_actions_v2" if net.game_type else "square_pair",
         "arch": "variant_policy_v1",
         "net_cfg": net.cfg(),
         "games": games,
@@ -119,7 +123,7 @@ def save(net, out, mode, games):
 def train_mode(mode, out, budget, games, batch_size, teacher_level, device):
     print(f"变体训练 {mode} device={device}", flush=True)
     height, width = (8, 8) if mode == "chess" else (int(''.join(c for c in mode if c.isdigit())),) * 2
-    net = VariantPolicyNet(height, width).to(device)
+    net = VariantPolicyNet(height, width, game_type=create_game(mode).game_type).to(device)
     data = collect(mode, games, 80 if mode == "chess" else 100, teacher_level, device)
     if data is None:
         print(f"{mode} 无样本", flush=True)
@@ -136,7 +140,7 @@ def main():
     parser.add_argument("--games", type=int, default=128)
     parser.add_argument("--teacher-level", type=int, default=3, choices=range(1, 11))
     parser.add_argument("--batch-size", type=int, default=512)
-    parser.add_argument("--out-dir", default=str(ROOT / "engines" / "zzh"))
+    parser.add_argument("--out-dir", default=str(ROOT / "engines" / "policy_net"))
     args = parser.parse_args()
     device = torch_device()
     modes = MODES if args.mode == "all" else [args.mode]

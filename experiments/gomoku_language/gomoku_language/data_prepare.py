@@ -12,13 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gomoku_llm.data_dialogue import gomoku_dialogue
-from gomoku_llm.data_dpo import generate_dpo, write_jsonl as write_dpo
-from gomoku_llm.data_gomocup import import_gomocup
-from gomoku_llm.data_opensource import OPEN_SOURCES, build_open_language_parts
-from gomoku_llm.data_selfplay import generate_selfplay
-from gomoku_llm.data_tactics import generate_tactics
-from gomoku_llm.paths import DATASET_ROOT, EXP_ROOT, ensure_dirs
+from gomoku_language.data_dialogue import gomoku_dialogue
+from gomoku_language.data_dpo import generate_dpo, write_jsonl as write_dpo
+from gomoku_language.data_gomocup import import_gomocup
+from gomoku_language.data_opensource import OPEN_SOURCES, build_open_language_parts
+from gomoku_language.data_selfplay import generate_selfplay
+from gomoku_language.data_tactics import generate_tactics
+from gomoku_language.paths import DATASET_ROOT, EXISTING_DATA, EXP_ROOT, ensure_dirs
 
 
 def _load_jsonl(path: Path) -> list[dict]:
@@ -39,7 +39,7 @@ def _load_jsonl(path: Path) -> list[dict]:
 def import_existing_gomoku() -> list[dict]:
     rows = []
     for name in ("engine_gomoku15.jsonl", "engine_gomoku19.jsonl", "sft_mix.jsonl"):
-        path = Path("/data/zhangzuhao/experiments/llmdb/data") / name
+        path = EXISTING_DATA / name
         for rec in _load_jsonl(path):
             game = rec.get("game") or ""
             if game not in {"gomoku15", "gomoku19"}:

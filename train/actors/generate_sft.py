@@ -21,17 +21,14 @@ from train.game_ir.prompts import build_messages
 from train.game_ir.schema import STANDARD_LLM_MODES
 from train.paths import DATA_DIR, ensure_dirs
 from train.replay.writer import write_jsonl
-from train.teacher import teacher_move
+from train.teacher import teacher_label
 
 
 def _safe_apply(game, mv: str) -> dict | None:
     try:
         return apply_validated(game, mv)
-    except Exception:
-        try:
-            return game.apply(mv, validate=False)
-        except Exception:
-            return None
+    except ValueError:
+        return None
 
 
 def _play_game(mode: str, seed: int, max_ply: int, teacher_level: int) -> list[dict]:
@@ -47,7 +44,7 @@ def _play_game(mode: str, seed: int, max_ply: int, teacher_level: int) -> list[d
             break
         ir = observe(game, public_only=True)
         try:
-            teacher = teacher_move(game, legal, level=teacher_level)
+            teacher, source = teacher_label(game, legal, level=teacher_level)
         except Exception:
             teacher = ""
         if not teacher or teacher not in legal:
@@ -67,7 +64,7 @@ def _play_game(mode: str, seed: int, max_ply: int, teacher_level: int) -> list[d
             "legal": legal,
             "legal_count": len(legal),
             "state_hash": ir["state_hash"],
-            "teacher_source": "engine",
+            "teacher_source": source,
             "messages": play_msgs,
             "split": split,
         })

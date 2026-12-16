@@ -7,7 +7,7 @@ PY="$(play_python)"
 export PYTHONPATH="$PLAY_ROOT:${PYTHONPATH:-}"
 export CUDA_VISIBLE_DEVICES=""
 export OMP_NUM_THREADS=1
-export LLMDB_EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}"
+export LLMDB_EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-$PLAY_ROOT/artifacts}}"
 mkdir -p "$LLMDB_EXP/data/play" "$LLMDB_EXP/runs/play_sft"
 LOG="$LLMDB_EXP/runs/play_sft/build-$(basename "${2:-job}" .py).log"
 echo "[play-sft] $*  ->  $LOG"

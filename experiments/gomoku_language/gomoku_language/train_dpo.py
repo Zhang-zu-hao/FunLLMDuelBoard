@@ -18,10 +18,10 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
-from gomoku_llm.dataset import DPODataset, collate_pad
-from gomoku_llm.model_io import attach_lora, enable_train_tricks, load_causal_lm, load_tokenizer, save_adapter
-from gomoku_llm.paths import EXP_ROOT, ensure_dirs, resolve_base_model
-from gomoku_llm.train_sft import dist_info, is_main, save_state, try_swanlab
+from gomoku_language.dataset import DPODataset, collate_pad
+from gomoku_language.model_io import attach_lora, enable_train_tricks, load_causal_lm, load_tokenizer, save_adapter
+from gomoku_language.paths import EXP_ROOT, ensure_dirs, resolve_base_model
+from gomoku_language.train_sft import dist_info, is_main, save_state, try_swanlab
 
 
 def completion_logprob(logits, labels) -> torch.Tensor:

@@ -18,10 +18,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.game.go import FILES, GoGame
-from train.play_sft.common import write_dataset
-from train.play_sft.records import make_record
+from train.move_sft.common import write_dataset
+from train.move_sft.records import make_record
+from train.paths import EXP_ROOT
 
-RAW = Path(os.environ.get("LLMDB_EXP", "/data/zhangzuhao/experiments/llmdb")) / "raw" / "go" / "jgdb"
+RAW = EXP_ROOT / "raw" / "go" / "jgdb"
 _MOVE_RE = re.compile(r";([BW])\[([a-s]{0,2})\]", re.I)
 _SETUP_RE = re.compile(r"A([BW])((?:\[[a-s]{2}\])+)", re.I)
 _RANK_RE = re.compile(r"[WB]R\[([^\]]+)\]", re.I)
@@ -165,7 +166,7 @@ def rows_from_text(text: str, episode: str, per_game: int, min_rank: int) -> lis
     mode = f"go{size}"
     rows = []
     for item in picks:
-        from train.play_sft.records import go_from_state
+        from train.move_sft.records import go_from_state
 
         try:
             game = go_from_state(mode, item["state"])

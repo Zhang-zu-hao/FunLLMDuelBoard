@@ -15,8 +15,8 @@ if str(ROOT) not in sys.path:
 
 from train.learner.parse import parse_reply
 from train.paths import resolve_base_model
-from train.play_sft.common import assert_visible_gpus_quiet, dataset_path, runs_dir
-from train.play_sft.records import load_game, move_ok
+from train.move_sft.common import assert_visible_gpus_quiet, dataset_path, runs_dir
+from train.move_sft.records import load_game, move_ok
 
 
 def _generate(model, tokenizer, messages: list[dict], device: str) -> str:

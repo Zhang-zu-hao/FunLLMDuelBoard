@@ -25,18 +25,18 @@ from app.game.factory import create_game
 CASES = [
     ("xiangqi", "pikafish", "variant-search", 20, 3),
     ("jieqi", "pikafish", "variant-search", 20, 3),
-    ("anqi", "variant-search", "pt:zzh/anqi.pt", 16, 3),
+    ("anqi", "variant-search", "pt:policy-net/anqi.pt", 16, 3),
     ("zhencha", "variant-search", "variant-search", 12, 3),
-    ("manchu", "variant-search", "pt:zzh/manchu.pt", 16, 3),
-    ("bawang", "pt:zzh/bawang.pt", "variant-search", 16, 3),
-    ("wuhu", "variant-search", "pt:zzh/wuhu.pt", 16, 3),
-    ("xiangqi", "pt:zzh/xiangqi.pt", "pt:zzh/jieqi.pt", 8, 3),  # 顺带两个象棋 pt
-    ("chess", "stockfish", "pt:zzh/chess.pt", 20, 3),
-    ("go9", "variant-search", "pt:zzh/go9.pt", 18, 3),
-    ("go13", "pt:zzh/go13.pt", "variant-search", 14, 3),
-    ("go19", "variant-search", "pt:zzh/go19.pt", 12, 3),
-    ("gomoku15", "rapfi", "pt:zzh/gomoku15.pt", 20, 3),
-    ("gomoku19", "variant-search", "pt:zzh/gomoku19.pt", 16, 3),
+    ("manchu", "variant-search", "pt:policy-net/manchu.pt", 16, 3),
+    ("bawang", "pt:policy-net/bawang.pt", "variant-search", 16, 3),
+    ("wuhu", "variant-search", "pt:policy-net/wuhu.pt", 16, 3),
+    ("xiangqi", "pt:policy-net/xiangqi.pt", "pt:policy-net/jieqi.pt", 8, 3),  # 顺带两个象棋 pt
+    ("chess", "stockfish", "pt:policy-net/chess.pt", 20, 3),
+    ("go9", "variant-search", "pt:policy-net/go9.pt", 18, 3),
+    ("go13", "pt:policy-net/go13.pt", "variant-search", 14, 3),
+    ("go19", "variant-search", "pt:policy-net/go19.pt", 12, 3),
+    ("gomoku15", "rapfi", "pt:policy-net/gomoku15.pt", 20, 3),
+    ("gomoku19", "variant-search", "pt:policy-net/gomoku19.pt", 16, 3),
 ]
 
 

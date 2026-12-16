@@ -14,8 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gomoku_llm.paths import EXP_ROOT, ensure_dirs, resolve_base_model
-from gomoku_llm.wait_gpu import wait_until_idle
+from gomoku_language.paths import EXP_ROOT, ensure_dirs, resolve_base_model
+from gomoku_language.wait_gpu import wait_until_idle
+
+
+STAGES = {name: f"gomoku_language.{name}" for name in ("data_prepare", "train_sft", "train_dpo", "eval_all")}
 
 
 def run(cmd: list[str], env: dict | None = None) -> int:
@@ -49,6 +52,7 @@ def load_json(path: Path) -> dict:
 
 def main() -> None:
     p = argparse.ArgumentParser()
+    p.add_argument("--check", action="store_true", help="检查四个子模块的命令行入口后退出")
     p.add_argument("--skip-prepare", action="store_true")
     p.add_argument("--skip-wait", action="store_true")
     p.add_argument("--skip-sft", action="store_true")
@@ -56,15 +60,20 @@ def main() -> None:
     p.add_argument("--skip-eval", action="store_true")
     p.add_argument("--nproc", type=int, default=2)
     args = p.parse_args()
-    ensure_dirs()
     py = python_bin()
+    if args.check:
+        for module in STAGES.values():
+            subprocess.run([py, "-m", module, "--help"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+            print(f"[check] {module} OK")
+        return
+    ensure_dirs()
     env = os.environ.copy()
     env.setdefault("CUDA_VISIBLE_DEVICES", "0,1")
     env.setdefault("NCCL_DEBUG", "WARN")
     env.setdefault("OMP_NUM_THREADS", "8")
     env.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
     env.setdefault("TOKENIZERS_PARALLELISM", "false")
-    env.setdefault("SWANLAB_API_KEY", "uJasxSGWCwW9QONMLQox3")
+    # SWANLAB_API_KEY 由外部环境提供，不在代码中硬编码。
     env["PYTHONPATH"] = str(ROOT) + os.pathsep + env.get("PYTHONPATH", "")
     log_dir = EXP_ROOT / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -82,7 +91,7 @@ def main() -> None:
 
     if not args.skip_prepare and (not sft_data.is_file() or sft_data.stat().st_size < 10000):
         stamp("prepare")
-        rc = run([py, "-m", "gomoku_llm.data_prepare"], env)
+        rc = run([py, "-m", STAGES["data_prepare"]], env)
         if rc != 0:
             raise SystemExit(rc)
     elif not sft_data.is_file():
@@ -131,7 +140,7 @@ def main() -> None:
         ]
         if adapter and Path(adapter).is_dir():
             extra += ["--adapter", adapter]
-        rc = run(torchrun("gomoku_llm.train_sft", extra, nproc=args.nproc), env)
+        rc = run(torchrun(STAGES["train_sft"], extra, nproc=args.nproc), env)
         if rc != 0:
             stamp("sft_fail", {"code": rc})
             raise SystemExit(rc)
@@ -161,7 +170,7 @@ def main() -> None:
             "--lora-r", "64",
             "--max-seq-len", "1280",
         ]
-        rc = run(torchrun("gomoku_llm.train_dpo", extra, nproc=args.nproc), env)
+        rc = run(torchrun(STAGES["train_dpo"], extra, nproc=args.nproc), env)
         if rc != 0:
             stamp("dpo_fail", {"code": rc})
             raise SystemExit(rc)
@@ -175,7 +184,7 @@ def main() -> None:
         stamp("eval", {"adapter": adapter})
         rc = run(
             [
-                py, "-m", "gomoku_llm.eval_all",
+                py, "-m", STAGES["eval_all"],
                 "--model", model,
                 "--adapter", adapter,
                 "--out", str(EXP_ROOT / "eval" / "final.json"),

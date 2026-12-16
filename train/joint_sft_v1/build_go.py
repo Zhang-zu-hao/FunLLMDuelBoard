@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-JGDB = Path(os.environ.get("LLMDB_EXP", "/data/zhangzuhao/experiments/llmdb")) / "raw" / "go" / "jgdb"
+from train.paths import EXP_ROOT
+
+JGDB = EXP_ROOT / "raw" / "go" / "jgdb"
 FILES = "abcdefghijklmnopqrs"
 TOKEN_RE = re.compile(r";(AB|AW|B|W)((?:\[[a-s]{0,2}\])*)", re.I)
 _PATHS: list[str] = []
@@ -102,7 +104,7 @@ def _replay_count(events: list[tuple[str, str, str]], size: int, flip: bool) -> 
 
 
 def _emit_game(writer, events, size: int, flip: bool, episode: str, source: str, max_ply: int) -> int:
-    from train.four.records import make_rows
+    from train.joint_sft_v1.records import make_rows
     from train.game_ir.adapter import new_game
 
     game = new_game(f"go{size}")
@@ -144,7 +146,7 @@ def _emit_game(writer, events, size: int, flip: bool, episode: str, source: str,
 
 
 def _sgf_worker(spec: tuple) -> dict:
-    from train.four.io_util import ShardWriter
+    from train.joint_sft_v1.io_util import ShardWriter
 
     start, end, shard_path, quota, max_ply = spec
     writer = ShardWriter(Path(shard_path))
@@ -188,8 +190,8 @@ def _sgf_worker(spec: tuple) -> dict:
 def _selfplay_worker(spec: tuple) -> dict:
     import random as pyrandom
 
-    from train.four.io_util import ShardWriter
-    from train.four.records import make_rows
+    from train.joint_sft_v1.io_util import ShardWriter
+    from train.joint_sft_v1.records import make_rows
     from train.game_ir.adapter import new_game
 
     size, games, shard_path, seed, max_ply = spec
@@ -249,7 +251,7 @@ def main() -> None:
     args = parser.parse_args()
     if not JGDB.is_dir():
         raise SystemExit(f"缺少 JGDB: {JGDB}")
-    from train.four.io_util import merge_shards, reset_shards
+    from train.joint_sft_v1.io_util import merge_shards, reset_shards
 
     print("[go] list sgf", flush=True)
     global _PATHS

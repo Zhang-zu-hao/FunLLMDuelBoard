@@ -5,22 +5,7 @@ set -euo pipefail
 PLAY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 play_python() {
-  local candidate
-  local fb_py="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-}}"
-  if [[ -n "$fb_py" && -x "$fb_py" ]]; then
-    echo "$fb_py"
-    return
-  fi
-  for candidate in \
-    /data/zhangzuhao/miniconda3/envs/LLMDB/bin/python \
-    /data/zhangzuhao/miniconda3/envs/EasyEdit/bin/python \
-    python3
-  do
-    if [[ -x "$candidate" || "$candidate" == "python3" ]]; then
-      echo "$candidate"
-      return
-    fi
-  done
+  command -v "${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-python3}}"
 }
 
 # 选出 need 张显存占用低于阈值的 GPU，写入 GPU_IDS。不够就返回 2。

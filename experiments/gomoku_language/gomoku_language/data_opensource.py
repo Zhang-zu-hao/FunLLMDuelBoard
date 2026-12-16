@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把开源中文指令 / 问答 / 五子棋教程处理进 SFT mix。
 
-来源都落在 /data/zhangzuhao/datasets/gomoku_llm ，不现场编长文当语料。
+语料从 GOMOKU_LLM_DATASETS 指定的本地目录读取。
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gomoku_llm.paths import DATASET_ROOT, EXP_ROOT, ensure_dirs
-from gomoku_llm.prompts import SYSTEM_PROMPT, assistant_payload
+from gomoku_language.paths import DATASET_ROOT, EXP_ROOT, ensure_dirs
+from gomoku_language.prompts import SYSTEM_PROMPT, assistant_payload
 
 csv.field_size_limit(min(2**31 - 1, sys.maxsize))
 
@@ -465,7 +465,7 @@ def build_open_language_parts(
         parts["wiki_wuziqi"] = wiki
     if gobang:
         parts["gobang_tutorial"] = gobang
-    from gomoku_llm.data_language import generate_lessons, generate_multiturn
+    from gomoku_language.data_language import generate_lessons, generate_multiturn
 
     if n_lesson:
         parts["lesson"] = generate_lessons(n_lesson, seed=11)
@@ -475,7 +475,7 @@ def build_open_language_parts(
 
 
 def _rewrite_play_chat(rec: dict[str, Any], rng: random.Random) -> dict[str, Any]:
-    from gomoku_llm.data_language import _rewrite_assistant
+    from gomoku_language.data_language import _rewrite_assistant
 
     return _rewrite_assistant(rec, rng)
 

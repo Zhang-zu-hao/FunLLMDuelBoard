@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 下载四棋公开数据到 $LLMDB_EXP/raw ，并尽量装好 Stockfish / zstd。
+# 下载四棋公开数据到 $LLMDB_EXP/raw ，需要 zstd 解压棋谱。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}"
+EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-$ROOT/artifacts}}"
 RAW="$EXP/raw"
 mkdir -p "$RAW"/{chess,xiangqi,go,gomoku} "$ROOT/engines"
-CONDA_BIN="${CONDA_BIN:-/data/zhangzuhao/miniconda3/envs/LLMDB/bin}"
+CONDA_BIN="${CONDA_BIN:-${CONDA_PREFIX:-}/bin}"
 
 echo "[llmdb] raw=$RAW"
 
@@ -25,7 +25,7 @@ download() {
     return 0
   fi
   echo "  get $url"
-  curl -L --retry 3 --connect-timeout 30 --max-time 1800 -o "$dest.part" "$url"
+  curl -fL --retry 3 --connect-timeout 30 --max-time 1800 -o "$dest.part" "$url" || return 1
   mv "$dest.part" "$dest"
 }
 
@@ -33,11 +33,6 @@ download() {
 if [[ ! -f "$RAW/chess/lichess_puzzles.csv" ]]; then
   echo "[chess] Lichess puzzles (~300MB zst, CC0)"
   download https://database.lichess.org/lichess_db_puzzle.csv.zst "$RAW/chess/lichess_db_puzzle.csv.zst"
-  if [[ -z "$zstd_bin" ]]; then
-    echo "尝试 conda 安装 zstd"
-    /data/zhangzuhao/miniconda3/bin/conda install -y -n LLMDB zstd || true
-    [[ -x "$CONDA_BIN/zstd" ]] && zstd_bin="$CONDA_BIN/zstd"
-  fi
   if [[ -n "$zstd_bin" && -s "$RAW/chess/lichess_db_puzzle.csv.zst" ]]; then
     "$zstd_bin" -d -c "$RAW/chess/lichess_db_puzzle.csv.zst" > "$RAW/chess/lichess_puzzles.csv"
   else
@@ -55,11 +50,11 @@ if [[ ! -f "$RAW/chess/lichess_2013-01.pgn" ]]; then
   fi
 fi
 
-# Stockfish：本机 GLIBC 2.35，用 sf_16 的 ubuntu avx2（sf_19 常要 2.38）
+# 下载目标为 Linux x86-64 AVX2 版 Stockfish 16。
 if [[ ! -x "$ROOT/engines/stockfish" ]]; then
   echo "[chess] Stockfish 16"
   tmp=$(mktemp -d)
-  curl -L --retry 3 --connect-timeout 20 --max-time 180 -o "$tmp/sf.tar" \
+  curl -fL --retry 3 --connect-timeout 20 --max-time 180 -o "$tmp/sf.tar" \
     https://github.com/official-stockfish/Stockfish/releases/download/sf_16/stockfish-ubuntu-x86-64-avx2.tar || true
   if [[ -s "$tmp/sf.tar" ]]; then
     tar -xf "$tmp/sf.tar" -C "$tmp" || true

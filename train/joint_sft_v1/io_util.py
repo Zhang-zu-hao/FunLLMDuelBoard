@@ -10,9 +10,10 @@ from typing import Any
 
 import numpy as np
 
-from train.four.records import CODE_GAME, episode_hash
+from train.joint_sft_v1.records import CODE_GAME, episode_hash
+from train.paths import EXP_ROOT
 
-ROOT = Path(os.environ.get("FOUR_ROOT", "/data/zhangzuhao/experiments/llmdb/four_games"))
+ROOT = Path(os.environ.get("FOUR_ROOT") or EXP_ROOT / "four_games")
 
 
 def game_dir(name: str) -> Path:
@@ -38,12 +39,13 @@ class ShardWriter:
         self.splits: list[int] = []
         self.games: list[int] = []
         self.episodes: list[int] = []
+        self.positions: list[int] = []
         self.by_source: Counter[str] = Counter()
         self.by_mode: Counter[str] = Counter()
         self.by_task: Counter[str] = Counter()
 
     def add(self, rec: dict[str, Any]) -> None:
-        from train.four.records import GAME_CODE
+        from train.joint_sft_v1.records import GAME_CODE
 
         line = json.dumps(rec, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
         self.fh.write(line)
@@ -51,6 +53,8 @@ class ShardWriter:
         self.splits.append(1 if rec.get("split") == "val" else 0)
         self.games.append(GAME_CODE[str(rec["game"])])
         self.episodes.append(episode_hash(str(rec["episode_id"])))
+        state = rec.get("state_hash") or rec.get("state")
+        self.positions.append(episode_hash(f"{rec['game']}:{state}") if state else -1)
         self.by_source[str(rec.get("source") or "")] += 1
         self.by_mode[str(rec["game"])] += 1
         self.by_task[str(rec.get("task") or "")] += 1
@@ -65,6 +69,7 @@ class ShardWriter:
             splits=np.asarray(self.splits, dtype=np.uint8),
             games=np.asarray(self.games, dtype=np.uint8),
             episodes=np.asarray(self.episodes, dtype=np.int64),
+            positions=np.asarray(self.positions, dtype=np.int64),
         )
         return {
             "rows": len(self.lengths),
@@ -86,16 +91,19 @@ def merge_shards(name: str, shards: list[Path], stats: list[dict[str, Any]], ext
     splits_all = []
     games_all = []
     episodes_all = []
+    positions_all = []
     for shard in shards:
         meta_path = Path(str(shard) + ".meta.npz")
-        meta = np.load(meta_path)
-        blob = shard.read_bytes()
-        if int(meta["lengths"].sum()) != len(blob):
-            raise RuntimeError(f"分片长度对不上: {shard}")
-        lengths_all.append(meta["lengths"])
-        splits_all.append(meta["splits"])
-        games_all.append(meta["games"])
-        episodes_all.append(meta["episodes"])
+        with np.load(meta_path) as meta:
+            lengths = meta["lengths"]
+            if int(lengths.sum()) != shard.stat().st_size:
+                raise RuntimeError(f"分片长度对不上: {shard}")
+            lengths_all.append(lengths)
+            splits_all.append(meta["splits"])
+            games_all.append(meta["games"])
+            episodes_all.append(meta["episodes"])
+            if "positions" in meta:
+                positions_all.append(meta["positions"])
     lengths = np.concatenate(lengths_all)
     n = int(lengths.shape[0])
     offsets = np.empty(n, dtype=np.int64)
@@ -105,7 +113,8 @@ def merge_shards(name: str, shards: list[Path], stats: list[dict[str, Any]], ext
         cursor += int(size)
     with tmp.open("wb") as out:
         for shard in shards:
-            out.write(shard.read_bytes())
+            with shard.open("rb") as src:
+                shutil.copyfileobj(src, out)
     if tmp.stat().st_size != cursor:
         raise RuntimeError("合并后的文件大小与索引不一致")
     np.savez(
@@ -114,6 +123,7 @@ def merge_shards(name: str, shards: list[Path], stats: list[dict[str, Any]], ext
         splits=np.concatenate(splits_all),
         games=np.concatenate(games_all),
         episodes=np.concatenate(episodes_all),
+        **({"positions": np.concatenate(positions_all)} if len(positions_all) == len(shards) else {}),
     )
     final_json = out_dir / "sft.jsonl"
     final_index = out_dir / "index.npz"

@@ -6,7 +6,7 @@ from typing import Any
 
 from train.game_ir.prompts import render_board
 from train.game_ir.schema import GAME_TITLES, SIDE_NAMES
-from train.play_sft.common import SCHEMA, assign_split
+from train.move_sft.common import SCHEMA, assign_split
 
 SYSTEM_PROMPT = """你是棋手，只负责为当前行棋方选择一步合法着法。
 只输出一个 JSON 对象，不要 markdown，不要解释。

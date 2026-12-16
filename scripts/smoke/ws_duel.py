@@ -23,7 +23,7 @@ import time
 import websockets
 
 URL = os.environ.get("LLMDB_SMOKE_URL", "ws://127.0.0.1:8877/ws")
-LLM_PREFIXES = ("board-llm", "base-llm", "play-sft", "llmdb", "llmboard")
+LLM_PREFIXES = ("board-llm", "base-llm", "play-sft", "llmdb", "llmboard", "grounded", "queen")
 
 
 def is_llm(engine_id: str) -> bool:
@@ -107,7 +107,7 @@ async def main(cases, url, max_plies, level, show_comments):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", choices=["board", "play", "base", "katago", "reload", "quick"], default="quick")
+    ap.add_argument("--suite", choices=["board", "play", "base", "katago", "grounded", "queen", "reload", "quick"], default="quick")
     ap.add_argument("--url", default=URL, help="WebSocket 地址（默认 %(default)s）")
     ap.add_argument("--plies", type=int, default=16)
     ap.add_argument("--level", type=int, default=5)
@@ -125,6 +125,8 @@ if __name__ == "__main__":
             ("gomoku15", "play-sft:gomoku", "rapfi"),
         ],
         "katago": [("go9", "katago", "variant-search")],
+        "grounded": [("chess", "grounded-chess-a", "stockfish")],
+        "queen": [("chess", "grounded-chess-a", "stockfish")],
         "base": [
             ("xiangqi", "base-llm", "variant-search"),
             ("chess", "base-llm", "variant-search"),

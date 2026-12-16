@@ -9,6 +9,25 @@ import torch
 from torch.utils.data import Dataset
 
 
+def unseen_validation(read_row, train, val):
+    """Remove validation positions whose recorded identity also occurs in training."""
+    def position(index):
+        row = read_row(index)
+        state = row.get("state_hash") or row.get("state")
+        return (row.get("game"), state) if state else None
+
+    keys = [position(i) for i in val]
+    candidates = set(keys) - {None}
+    for index in train:
+        if not candidates:
+            break
+        candidates.discard(position(index))
+    kept = [i for i, key in zip(val, keys) if key is None or key in candidates]
+    if not kept:
+        raise ValueError("验证局面全部在训练集中出现过，请补充独立对局或开局")
+    return kept
+
+
 class ChatSFTDataset(Dataset):
     def __init__(self, path: str | Path, tokenizer, max_len: int = 2048):
         self.rows: list[dict[str, Any]] = []

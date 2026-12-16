@@ -4,24 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-PY="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-}}"
-if [[ -z "$PY" ]]; then
-  for c in \
-    /data/zhangzuhao/miniconda3/envs/LLMDB/bin/python \
-    /data/zhangzuhao/miniconda3/envs/EasyEdit/bin/python \
-    python3
-  do
-    if [[ -x "$c" ]] && "$c" -c "import torch; assert torch.cuda.is_available()" 2>/dev/null; then
-      PY="$c"
-      break
-    fi
-  done
-fi
-if [[ -z "${PY:-}" ]]; then
-  echo "找不到带 CUDA 的 Python。请设置 LLMDB_PYTHON" >&2
-  exit 1
-fi
-
+PY="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-python3}}"
 export PYTHONPATH="$ROOT:${PYTHONPATH:-}"
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1}"
 export NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
@@ -33,7 +16,8 @@ export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 export LLMDB_TEACHER_MS="${LLMDB_TEACHER_MS:-${LLMBOARD_TEACHER_MS:-180}}"
 export WANDB_DISABLED=true
 
-EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}"
+export LLMDB_PYTHON="$PY"
+EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-$("$PY" -c 'from train.paths import EXP_ROOT; print(EXP_ROOT)')}}"
 mkdir -p "$EXP"/{data,models,runs,raw}
 export LLMDB_EXP="$EXP"
 
@@ -73,8 +57,6 @@ ADAPTER="${ADAPTER:-}"
 if [[ -z "$ADAPTER" ]]; then
   if [[ -f "$EXP/models/best/board-llm/adapter_config.json" ]]; then
     ADAPTER="$EXP/models/best/board-llm"
-  elif [[ -f /data/zhangzuhao/experiments/funny-board-llm/models/best/board-llm/adapter_config.json ]]; then
-    ADAPTER=/data/zhangzuhao/experiments/funny-board-llm/models/best/board-llm
   fi
 fi
 EXTRA=()

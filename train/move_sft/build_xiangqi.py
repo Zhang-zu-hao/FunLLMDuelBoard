@@ -18,11 +18,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.game.xiangqi import XiangqiGame
-from train.play_sft.common import write_dataset
-from train.play_sft.engines import open_pikafish
-from train.play_sft.records import make_record
+from train.move_sft.common import write_dataset
+from train.move_sft.engines import open_pikafish
+from train.move_sft.records import make_record
+from train.paths import EXP_ROOT
 
-RAW = Path(os.environ.get("LLMDB_EXP", "/data/zhangzuhao/experiments/llmdb")) / "raw" / "xiangqi"
+RAW = EXP_ROOT / "raw" / "xiangqi"
 _ENGINE = None
 _ICCS = re.compile(r"[a-i][0-9][a-i][0-9]")
 

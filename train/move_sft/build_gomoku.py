@@ -16,9 +16,9 @@ if str(ROOT_PATH) not in sys.path:
     sys.path.insert(0, str(ROOT_PATH))
 
 from app.game.gomoku import FILES, GomokuGame
-from train.play_sft.common import write_dataset
-from train.play_sft.engines import RapfiProc
-from train.play_sft.records import make_record
+from train.move_sft.common import write_dataset
+from train.move_sft.engines import RapfiProc
+from train.move_sft.records import make_record
 
 _ENGINE: RapfiProc | None = None
 _SIZE = 0

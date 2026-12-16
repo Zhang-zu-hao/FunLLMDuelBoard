@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from train.replay.dataset import encode_messages
+from train.replay.dataset import encode_messages, unseen_validation
 
 
 class IndexedChatDataset(Dataset):
@@ -23,6 +24,7 @@ class IndexedChatDataset(Dataset):
             self.splits = np.array(blob["splits"])
             self.games = np.array(blob["games"])
             self.episodes = np.array(blob["episodes"])
+            self.positions = blob["positions"] if "positions" in blob else None
         if len(self.offsets) == 0:
             raise ValueError(f"空索引: {index_path}")
         self._tls = threading.local()
@@ -32,9 +34,12 @@ class IndexedChatDataset(Dataset):
 
     def _read(self, idx: int) -> dict:
         fh = getattr(self._tls, "fh", None)
-        if fh is None:
+        if fh is None or self._tls.pid != os.getpid():
+            if fh is not None:
+                fh.close()
             fh = open(self.path, "rb")
             self._tls.fh = fh
+            self._tls.pid = os.getpid()
         fh.seek(int(self.offsets[idx]))
         return json.loads(fh.readline())
 
@@ -55,23 +60,33 @@ class IndexedChatDataset(Dataset):
             raise RuntimeError(f"有 {leaked} 局同时出现在训练集和验证集")
         train = np.flatnonzero(splits == 0).astype(np.int64)
         val = np.flatnonzero(splits == 1).astype(np.int64)
-        if train.size == 0 or val.size == 0:
+        if train.size == 0:
+            raise ValueError("索引没有训练样本")
+        if val.size == 0:
             train, val = _episode_tail_split(episodes)
+        if self.positions is None:
+            return train.tolist(), unseen_validation(self._read, train, val.tolist())
+        keys = self.positions[val]
+        val = val[(keys == -1) | ~np.isin(keys, self.positions[train])]
+        if not val.size:
+            raise ValueError("验证局面全部在训练集中出现过，请补充独立对局或开局")
         return train.tolist(), val.tolist()
 
 
 def _episode_tail_split(episodes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """验证集按整局切出。只有一局时才允许拆开最后一条。"""
+    """留出完整的对局用于验证。"""
     n = int(episodes.shape[0])
     order = np.argsort(episodes, kind="mergesort")
     ordered = episodes[order]
     change = np.flatnonzero(ordered[1:] != ordered[:-1]) + 1
+    if not len(change):
+        raise ValueError("整局切分至少需要两个不同 episode_id")
     starts = np.concatenate([np.zeros(1, dtype=np.int64), change.astype(np.int64)])
     ends = np.concatenate([change.astype(np.int64), np.array([n], dtype=np.int64)])
     target = max(1, n // 12)
     chosen: list[tuple[int, int]] = []
     count = 0
-    for start, end in zip(starts[::-1], ends[::-1]):
+    for start, end in zip(starts[:0:-1], ends[:0:-1]):
         chosen.append((int(start), int(end)))
         count += int(end - start)
         if count >= target:
@@ -81,9 +96,4 @@ def _episode_tail_split(episodes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         val_mask[order[start:end]] = True
     val = np.flatnonzero(val_mask).astype(np.int64)
     train = np.flatnonzero(~val_mask).astype(np.int64)
-    if train.size == 0 and val.size > 1:
-        train = val[:-1]
-        val = val[-1:]
-    elif train.size == 0:
-        train = val.copy()
     return train, val

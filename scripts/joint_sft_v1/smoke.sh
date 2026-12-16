@@ -16,14 +16,14 @@ export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 export WANDB_DISABLED=true
 export PYTORCH_ALLOC_CONF="${PYTORCH_ALLOC_CONF:-expandable_segments:True}"
 
-DATA_ROOT="${FOUR_ROOT:-/data/zhangzuhao/experiments/llmdb/four_games}"
+DATA_ROOT="${FOUR_ROOT:-${LLMDB_EXP:-${LLMBOARD_EXP:-$ROOT/artifacts}}/four_games}"
 DATA="$DATA_ROOT/$GAME/sft.jsonl"
 if [[ ! -s "$DATA" ]]; then
   echo "没有 $DATA，无法做冒烟训练" >&2
   exit 1
 fi
 four_wait_gpus 1
-EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}"
+EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-$ROOT/artifacts}}"
 OUT="$EXP/models/candidates/four-smoke-$GAME"
 mkdir -p "$EXP/runs"
 echo "[smoke] GPU=$CUDA_VISIBLE_DEVICES data=$DATA"
@@ -35,4 +35,4 @@ echo "[smoke] GPU=$CUDA_VISIBLE_DEVICES data=$DATA"
   --num-workers 0 \
   --learning-rate 8e-5 \
   --output-dir "$OUT"
-echo "[smoke] 完成。2 步只验证链路，不会学会下棋。正式训练用 scripts/four/train_${GAME}_2gpu.sh"
+echo "[smoke] 完成。2 步只验证链路，不会学会下棋。正式训练用 scripts/joint_sft_v1/train_${GAME}_2gpu.sh"

@@ -1,5 +1,5 @@
-model: /data/zhangzuhao/models/Qwen3-8B
-fallback_model: /data/zhangzuhao/models/Qwen2.5-7B-Instruct
+model: artifacts/models/base/Qwen3-8B
+fallback_model: artifacts/models/base/Qwen2.5-7B-Instruct
 max_seq_len: 1536
 precision: bf16
 gradient_checkpointing: true

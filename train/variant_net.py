@@ -64,10 +64,11 @@ class ResidualBlock(nn.Module):
 
 
 class VariantPolicyNet(nn.Module):
-    def __init__(self, height: int, width: int, channels: int = DEFAULT_CHANNELS, blocks: int = DEFAULT_BLOCKS):
+    def __init__(self, height: int, width: int, channels: int = DEFAULT_CHANNELS, blocks: int = DEFAULT_BLOCKS, *, game_type: str | None = None):
         super().__init__()
         self.height, self.width = int(height), int(width)
         self.channels, self.blocks = channels, blocks
+        self.game_type = game_type
         squares = self.height * self.width
         self.stem = nn.Sequential(
             nn.Conv2d(INPUT_PLANES, channels, 3, padding=1, bias=False),
@@ -77,6 +78,10 @@ class VariantPolicyNet(nn.Module):
         self.tower = nn.Sequential(*[ResidualBlock(channels) for _ in range(blocks)])
         self.from_h = nn.Conv2d(channels, 1, 1)
         self.to_h = nn.Conv2d(channels, 1, 1)
+        if game_type == "chess":
+            self.underpromotions = nn.Conv2d(channels, 9, 1)
+        elif game_type == "go":
+            self.pass_head = nn.Linear(channels, 1)
         self.value = nn.Sequential(
             nn.Conv2d(channels, 8, 1),
             nn.ReLU(inplace=True),
@@ -90,7 +95,16 @@ class VariantPolicyNet(nn.Module):
         h = self.tower(self.stem(x))
         frm = self.from_h(h).flatten(1)
         too = self.to_h(h).flatten(1)
-        return (frm.unsqueeze(2) + too.unsqueeze(1)).flatten(1), torch.tanh(self.value(h))
+        if self.game_type in ("go", "gomoku"):
+            logits = frm + too
+            if self.game_type == "go":
+                logits = torch.cat((logits, self.pass_head(h.mean((2, 3)))), dim=1)
+        else:
+            logits = (frm.unsqueeze(2) + too.unsqueeze(1)).flatten(1)
+            if self.game_type == "chess":
+                extra = self.underpromotions(h)[:, :, [1, 6], :].permute(0, 2, 3, 1)
+                logits = torch.cat((logits, extra.flatten(1)), dim=1)
+        return logits, torch.tanh(self.value(h))
 
     def cfg(self):
         return {"height": self.height, "width": self.width, "channels": self.channels, "blocks": self.blocks}
@@ -146,7 +160,25 @@ def encode_variant(game) -> torch.Tensor:
     return t
 
 
-def move_index_variant(move: str, height: int, width: int) -> int:
+def move_index_variant(move: str, height: int, width: int, *, game_type: str | None = None) -> int:
+    if game_type == "chess":
+        import chess
+        mv = chess.Move.from_uci(move)
+        if mv.promotion in (chess.ROOK, chess.BISHOP, chess.KNIGHT):
+            rank = int(chess.square_rank(mv.from_square) == 6)
+            file = chess.square_file(mv.from_square)
+            direction = chess.square_file(mv.to_square) - file + 1
+            return 4096 + (rank * 8 + file) * 9 + direction * 3 + "rbn".index(move[-1])
+        return mv.from_square * 64 + mv.to_square
+    if game_type in ("go", "gomoku"):
+        if game_type == "go" and move == "pass":
+            return height * width
+        point, repeat = move.split("-")
+        x, y = ord(point[0]) - ord("a"), int(point[1:])
+        if point != repeat or not (0 <= x < width and 0 <= y < height):
+            raise ValueError(f"非法落点 {move}")
+        return y * width + x
+    # Historical square_pair checkpoints used the coordinate convention below.
     core = move.split(":", 1)[0]
     squares = height * width
     if len(core) >= 4 and core[1].isdigit() and core[2].isalpha():
@@ -175,7 +207,9 @@ def _load_blob(ckpt: Path, device):
     with _CACHE_LOCK:
         blob = _BLOB_CACHE.get(key)
         if blob is None:
-            blob = torch.load(ckpt, map_location="cpu", weights_only=False)
+            # 安全反序列化：只允许张量/字典等基本类型，杜绝恶意 .pt 借 pickle
+            # 执行任意代码。不兼容的 checkpoint 应转换后重存，不回退。
+            blob = torch.load(ckpt, map_location="cpu", weights_only=True)
             _BLOB_CACHE[key] = blob
             while len(_BLOB_CACHE) > _cache_limit():
                 _BLOB_CACHE.popitem(last=False)
@@ -197,13 +231,14 @@ def policy_move(ckpt: Path, req, device=None) -> str:
     if blob.get("game_type") != kind or tuple(blob.get("board_shape", ())) != (height, width):
         raise ValueError("模型棋种或棋盘尺寸不匹配")
     cfg = blob.get("net_cfg") or {}
+    game_type = kind if blob.get("move_encoding") == "game_actions_v2" else None
     key = _cache_key(ckpt, device, height, width, cfg)
     with _CACHE_LOCK:
         net = _MODEL_CACHE.get(key)
         if net is None:
             net = VariantPolicyNet(
                 height, width, int(cfg.get("channels", DEFAULT_CHANNELS)),
-                int(cfg.get("blocks", DEFAULT_BLOCKS)),
+                int(cfg.get("blocks", DEFAULT_BLOCKS)), game_type=game_type,
             )
             state = blob.get("model")
             if not isinstance(state, dict):
@@ -218,6 +253,8 @@ def policy_move(ckpt: Path, req, device=None) -> str:
     legal = list(req.legal_moves)
     if not legal:
         return ""
+    if getattr(game, "phase", None) == "scoring" and "score" in legal:
+        return "score"
     # A policy net must never override one-move terminal tactics. This keeps
     # newly trained checkpoints useful while their strategic head is still
     # converging.
@@ -253,8 +290,8 @@ def policy_move(ckpt: Path, req, device=None) -> str:
         scores = logits[0].float().cpu()
     best, best_score = legal[0], -float("inf")
     for move in legal:
-        score = float(scores[move_index_variant(move, height, width)])
-        if move == "pass" and len(legal) > 1:
+        score = float(scores[move_index_variant(move, height, width, game_type=game_type)])
+        if game_type is None and move == "pass" and len(legal) > 1:
             score -= 10_000
         if score > best_score:
             best, best_score = move, score

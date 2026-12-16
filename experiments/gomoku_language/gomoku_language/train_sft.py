@@ -18,9 +18,9 @@ if str(ROOT) not in sys.path:
 import torch
 from torch.utils.data import DataLoader, Subset
 
-from gomoku_llm.dataset import ChatSFTDataset, collate_pad
-from gomoku_llm.model_io import attach_lora, enable_train_tricks, load_causal_lm, load_tokenizer, save_adapter
-from gomoku_llm.paths import EXP_ROOT, ensure_dirs, resolve_base_model
+from gomoku_language.dataset import ChatSFTDataset, collate_pad
+from gomoku_language.model_io import attach_lora, enable_train_tricks, load_causal_lm, load_tokenizer, save_adapter
+from gomoku_language.paths import EXP_ROOT, ensure_dirs, resolve_base_model
 
 
 def is_main() -> bool:
@@ -51,19 +51,19 @@ def split_dataset(ds: ChatSFTDataset, seed: int, val_ratio: float):
     for i, r in enumerate(ds.rows):
         groups.setdefault(str(r.get("episode_id") or i), []).append(i)
     keys = list(groups)
+    if len(keys) < 2:
+        raise ValueError("整局切分至少需要两个不同 episode_id")
     random.Random(seed).shuffle(keys)
     n = len(ds)
     target = min(max(1, int(n * val_ratio)), max(1, n - 1))
     val, count = [], 0
-    for key in keys:
+    for key in keys[:-1]:
         if val and count >= target:
             break
         val.extend(groups[key])
         count += len(groups[key])
     val_set = set(val)
     train = [i for i in range(n) if i not in val_set]
-    if not train:
-        train, val = val[:-1], val[-1:]
     return Subset(ds, train), Subset(ds, val)
 
 
