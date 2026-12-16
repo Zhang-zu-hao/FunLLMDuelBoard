@@ -25,7 +25,7 @@ python run.py --host 127.0.0.1 --port 8877 --no-tunnel
 
 打开[本机大厅](http://127.0.0.1:8877)，选择人机对弈、双人房间或 AI 对战。服务状态可在 [健康检查](http://127.0.0.1:8877/health) 查看。每次走子后的记录默认保存到 `artifacts/records/`，可配置 `LLMDB_RECORDS_DIR`。
 
-以上命令只监听回环地址。对外开放前请确认网络访问范围，并为权重上传设置 `LLMDB_UPLOAD_TOKEN`。设置后，请求 `POST /api/local-ai` 需携带 `Authorization: Bearer <token>`。只加载来源可信的权重。更多配置见 [环境示例](.env.example) 和 [服务与模型接入](docs/LLMDB.md)。
+以上命令只监听回环地址。对外开放前请确认网络访问范围，并为权重上传设置 `LLMDB_UPLOAD_TOKEN`。设置后，请求 `POST /api/local-ai` 需携带 `Authorization: Bearer <token>`。只加载来源可信的权重。更多配置见 [环境示例](.env.example)。
 
 ## 在 CPU 上复算国象战术题
 
@@ -39,7 +39,7 @@ python -m eval.chess_agent replay --trace examples/chess/traces.jsonl \
 
 打开 `runs/corrected.html` 查看第二候选如何完成一步将杀。换成题号 `005Ep` 可以看到同一方法遗漏排名第三的正确着法。
 
-Stockfish 给出的四个候选覆盖了 250/256 个参考着。LoRA 直选命中 **159/256**，用规则引擎试走最多两次后命中 **180/256**。21 次纠正都来自一步杀。查看[实验设计、数据指纹与 GPU 队列](docs/CHESS_AGENT.md)了解其余战术和基线。
+Stockfish 给出的四个候选覆盖了 250/256 个参考着。LoRA 直选命中 **159/256**，用规则引擎试走最多两次后命中 **180/256**。21 次纠正都来自一步杀。[复算代码](eval/chess_replay_sample.py)可直接读取仓库内的[候选排名](examples/chess/engine-candidates.jsonl)。
 
 ## 玩法
 
@@ -73,7 +73,7 @@ Stockfish 给出的四个候选覆盖了 250/256 个参考着。LoRA 直选命�
 
 ## 模型权重
 
-使用本地 `.pt` 需要另装 PyTorch。只安装 Web 依赖时可使用内置搜索。新训练的策略网络默认放在 [engines/policy_net](engines/policy_net)。未指定目录时也会读取 [engines/zzh](engines/zzh) 内的 13 个历史权重。旧的 `pt:zzh/` 标识仍可用。自定义目录请设置 `LLMDB_POLICY_NET_DIR`。更多变化见[命名与迁移](docs/NAMING_MIGRATION.md)。
+使用本地 `.pt` 需要另装 PyTorch。只安装 Web 依赖时可使用内置搜索。新训练的策略网络默认放在 [engines/policy_net](engines/policy_net)。未指定目录时也会读取 [engines/zzh](engines/zzh) 内的 13 个历史权重。旧的 `pt:zzh/` 标识仍可用。自定义目录请设置 `LLMDB_POLICY_NET_DIR`。
 
 | Release | 权重 | 基座 |
 |---|---|---|
@@ -85,7 +85,7 @@ Stockfish 给出的四个候选覆盖了 250/256 个参考着。LoRA 直选命�
 ## 训练与实验
 
 - [策略网络与自对弈](train/README.md)介绍策略学习和规则搜索教师。
-- [四棋联合训练](docs/FOUR_GAMES.md)与[走法微调](docs/PLAY_SFT.md)使用统一的 [Game IR](train/game_ir)。[数据来源](docs/DATASETS.md)列出早期混合样本。
+- [四棋联合训练](train/joint_sft_v1)与[走法微调](train/move_sft)使用统一的 [Game IR](train/game_ir)。
 - [五子棋语言模型实验](experiments/gomoku_language)独立准备数据、训练和评测。在该目录执行 `python -m gomoku_language.pipeline --check` 可核对入口。
 - [整局奖励配置](configs/train/grpo_episode.yaml)供 GRPO 实验使用，需单独准备训练环境。
 
@@ -98,11 +98,11 @@ Stockfish 给出的四个候选覆盖了 250/256 个参考着。LoRA 直选命�
 | 揭棋 | 在 1,006 个局面中，教师首选命中率从 22.96% 提至 28.53% | 32k 版对 8k 版 10 胜 1 和 10 负，另有 3 局截断 |
 | 九路围棋 | 在 304 个局面中，教师首选命中率从 13.49% 提至 18.09% | 22 胜 2 负来自对旧模型的内部对战 |
 
-四个棋种首轮对外部引擎的 96 局初筛合计 95 负、1 局引擎异常。详细方法见[训练与棋力评测](docs/BOARD_GROUNDED_ROADMAP.md)、[象棋到揭棋的迁移实验](docs/GROUNDED_TRANSFER_EXPERIMENT.md)与[国象模型接入](docs/QUEEN_LOCAL.md)。
+四个棋种首轮对外部引擎的 96 局初筛合计 95 负、1 局引擎异常。实现见[盘面接地模块](grounded)和[换边评测](grounded/core/paired_arena.py)。
 
 ### 进行中的扩量实验
 
-[揭棋与九路围棋的对照设计](docs/SCALE_EXPERIMENTS.md)介绍八候选重排、对称增强、新局面采集、GPU 调度和成对开局评测。12 月 16 日这批实验尚未验收。表中的预算和任务清单只描述实验设置。
+[揭棋八候选重排](grounded/jieqi/rank_moves.py)和[九路围棋对称增强](grounded/board/go_d4.py)可通过[扩量任务生成器](train/scale_plan.py)配置。12 月 16 日这批实验尚未验收。
 
 ## 测试
 
@@ -115,6 +115,6 @@ bash scripts/check_ci.sh web
 bash scripts/check_ci.sh cpu
 ```
 
-外部引擎集成、跳过条件和 WebSocket 对战见[测试说明](docs/TESTING.md)。第三方模型、引擎和数据分别适用各自的使用条件。
+配置好 Pikafish、Stockfish 和 Rapfi 后可运行 `bash scripts/check_ci.sh engines` 检查真实引擎。第三方模型、引擎和数据分别适用各自的使用条件。
 
 [GPL-3.0-or-later](LICENSE) · [版权声明](NOTICE) · ZZH
