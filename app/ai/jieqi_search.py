@@ -362,6 +362,8 @@ def search_jieqi_ex(
     hint: str | None = None,
     *,
     omniscient: bool | None = None,
+    max_depth: int | None = None,
+    time_sec: float | None = None,
 ) -> tuple[str, float, int, int]:
     if not legal:
         return "", 0.0, 0, 0
@@ -372,7 +374,10 @@ def search_jieqi_ex(
     if omniscient is None:
         omniscient = False
     max_d = JIEQI_MAX_DEPTH[level]
-    deadline = time.time() + JIEQI_TIME_SEC[level]
+    if max_depth is not None:
+        max_d = max(1, min(max_d, int(max_depth)))
+    time_budget = JIEQI_TIME_SEC[level] if time_sec is None else max(0.01, float(time_sec))
+    deadline = time.time() + time_budget
     ordered = _order(game, list(legal), hint, omniscient)
     best_mv = ordered[0]
     best_sc = -math.inf

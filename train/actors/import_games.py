@@ -46,12 +46,8 @@ def _safe_apply(game, mv: str) -> bool:
     try:
         apply_validated(game, mv)
         return True
-    except Exception:
-        try:
-            game.apply(mv, validate=False)
-            return True
-        except Exception:
-            return False
+    except ValueError:
+        return False
 
 
 def import_lichess_puzzles(path: Path, limit: int, rng: random.Random) -> list[dict]:
@@ -75,9 +71,8 @@ def import_lichess_puzzles(path: Path, limit: int, rng: random.Random) -> list[d
             try:
                 game = ChessGame("chess", fen)
                 opp = moves[0]
-                if opp in game.legal_moves():
-                    if not _safe_apply(game, opp):
-                        continue
+                if not _safe_apply(game, opp):
+                    continue
                 ans = moves[1]
                 ir = observe(game, public_only=True)
                 if ans not in (ir.get("legal_actions") or []):
@@ -103,7 +98,7 @@ def import_chess_pgn(path: Path, limit_games: int, max_ply: int) -> list[dict]:
                 break
             n_games += 1
             board = game.board()
-            env = ChessGame("chess")
+            env = ChessGame("chess", board.fen())
             ply = 0
             for mv in game.mainline_moves():
                 if ply >= max_ply:

@@ -64,7 +64,9 @@ def _load_blob_cached(ckpt: Path):
         if hit is not None:
             _BLOB_CACHE.move_to_end(key)
             return hit
-        blob = torch.load(ckpt, map_location="cpu", weights_only=False)
+        # weights_only=True 拒绝 pickle 任意对象（权重上传链路的 RCE 防线）；
+        # 若 checkpoint 不兼容应报错重存，绝不回退到不安全的加载方式。
+        blob = torch.load(ckpt, map_location="cpu", weights_only=True)
         _BLOB_CACHE[key] = blob
         while len(_BLOB_CACHE) > _cache_limit():
             _BLOB_CACHE.popitem(last=False)

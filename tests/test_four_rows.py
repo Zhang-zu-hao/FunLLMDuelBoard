@@ -10,7 +10,7 @@ from pathlib import Path
 
 class FourRowTest(unittest.TestCase):
     def test_each_game_emits_play_and_chat(self):
-        from train.four.records import make_rows
+        from train.joint_sft_v1.records import make_rows
         from train.game_ir.adapter import new_game
 
         for mode in ("chess", "xiangqi", "go9", "gomoku15"):
@@ -29,13 +29,13 @@ class FourRowTest(unittest.TestCase):
             self.assertEqual(rows[0]["split"], rows[1]["split"])
 
     def test_shard_roundtrip(self):
-        from train.four.records import make_rows
+        from train.joint_sft_v1.records import make_rows
         from train.game_ir.adapter import new_game
 
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["FOUR_ROOT"] = tmp
             import importlib
-            import train.four.io_util as io_util
+            import train.joint_sft_v1.io_util as io_util
             importlib.reload(io_util)
             game = new_game("chess")
             writer = io_util.ShardWriter(Path(tmp) / "shards" / "a.jsonl")

@@ -1,6 +1,6 @@
 # LLMDB 四棋数据来源
 
-按棋种拆开、样本量足够做监督训练的数据在 `/data/zhangzuhao/experiments/llmdb/four_games/`。构建和两卡/八卡启动方式见 [`FOUR_GAMES.md`](FOUR_GAMES.md)。下面仍是早期混合小样本的来源说明。
+按棋种拆开、样本量足够做监督训练的数据在 `$LLMDB_EXP/four_games/`。构建和两卡/八卡启动方式见 [`FOUR_GAMES.md`](FOUR_GAMES.md)。下面仍是早期混合小样本的来源说明。
 
 棋语模型目前只训练、只服务：**中国象棋、国际象棋、围棋、五子棋**。变体（揭棋等）仍用皮卡鱼 / 搜索 / `engines/zzh/*.pt`，不进 LoRA。
 
@@ -14,10 +14,10 @@
 下载与导入：
 
 ```bash
-conda activate LLMDB
+export LLMDB_EXP="$PWD/artifacts"
 bash scripts/download_llmdb_datasets.sh
 bash scripts/prepare_llmdb_sft.sh
-WITH_INFER=1 SKIP_DATA=1 SFT_DATA=/data/zhangzuhao/experiments/llmdb/data/sft_mix.jsonl \
+WITH_INFER=1 SKIP_DATA=1 SFT_DATA=$LLMDB_EXP/data/sft_mix.jsonl \
   bash scripts/train_llmdb_2gpu.sh
 ```
 

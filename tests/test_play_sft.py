@@ -7,9 +7,9 @@ import unittest
 from app.game.chess import ChessGame
 from app.game.gomoku import GomokuGame
 from app.game.xiangqi import XiangqiGame
-from train.play_sft.build_go import rows_from_text
-from train.play_sft.common import assign_split
-from train.play_sft.records import load_game, make_record, move_ok
+from train.move_sft.build_go import rows_from_text
+from train.move_sft.common import assign_split
+from train.move_sft.records import load_game, make_record, move_ok
 
 
 class PlaySftRecordTest(unittest.TestCase):
@@ -76,7 +76,7 @@ class PlaySftRecordTest(unittest.TestCase):
         self.assertFalse(move_ok(board, "h7-h8"))
 
     def test_go_sgf_coordinates_and_records(self):
-        from train.play_sft.build_go import _replay, mainline
+        from train.move_sft.build_go import _replay, mainline
 
         short = mainline("(;SZ[9];B[ee];W[cc])")
         samples, ok = _replay(short, 9, False)

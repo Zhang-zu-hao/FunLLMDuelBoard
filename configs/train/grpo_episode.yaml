@@ -1,0 +1,31 @@
+# Episode 级 GRPO：奖励主体是对教师一局棋的胜负（train/learner/grpo_episode.py）
+# 启动：CUDA_VISIBLE_DEVICES=0 python -m train.learner.grpo_episode \
+#         --config configs/train/grpo_episode.yaml --model /path/to/Qwen2.5-1.5B-Instruct
+# 面向 1.5B/3B 级模型单卡闭环；rollout 用 transformers generate（未装 vllm 也可跑）。
+model: ""
+adapter: ""
+# board_size：9 路用于快速闭环（一盘 ~20-30 手）；棋力上来后再升 15
+board_size: 9
+candidate_side: b
+max_episode_ply: 30
+num_generations: 4
+episode_completion: 48
+max_seq_len: 2048
+precision: bf16
+gradient_checkpointing: true
+attn_implementation: sdpa
+lora: true
+lora_r: 64
+lora_alpha: 128
+learning_rate: 0.000002
+kl_coef: 0.02
+clip_range: 0.2
+temperature: 0.8
+# 奖励：胜负 ±1 主导；合法率/格式塑形默认总幅度 ±0.15，不会盖过胜负
+w_outcome: 1.0
+w_legal: 0.1
+w_format: 0.05
+max_steps: 400
+save_every: 100
+seed: 20261015
+fsdp: false

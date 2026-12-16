@@ -42,8 +42,10 @@ def main() -> None:
         os.environ["CLOUDFLARE_TUNNEL_TOKEN"] = args.tunnel_token.strip()
 
     from app.main import app
+    from app.logconf import setup_logging
     import uvicorn
 
+    setup_logging()
     print("=" * 56)
     print(f"  {PROJECT_TITLE}  ·  {LICENSE_NAME}")
     print("  大模型对弈 · 强化学习 · 中国象棋/国际象棋/围棋/五子棋（含揭棋等变体）")

@@ -38,7 +38,7 @@ LEVEL_LABELS = {
 
 
 def clamp_level(level: int | str | None) -> int:
-    if level in ("zzh", "ZZH", 99, "99"):
+    if level in ("policy-net", "zzh", "ZZH", 99, "99"):
         return 99
     try:
         n = int(level or 5)
@@ -102,7 +102,7 @@ def _jq_profile(level: int) -> dict[str, Any]:
         extra = "不对局透视暗子真身"
     else:
         engine, algo = "自训练揭棋模型", "搜索教师自对弈权重（未接入时回退极限搜索）"
-        extra = "本地 engines/zzh 权重 / HTTP"
+        extra = "本地 engines/policy_net 权重 / HTTP"
     return {
         "engine": engine,
         "algo": algo,

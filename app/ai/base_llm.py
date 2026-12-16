@@ -11,6 +11,7 @@ OpenAI-compatible 的 ``/chat/completions`` 服务提供。
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import threading
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib import request
 
+from app.ai.augment import AugmentContext, get_augmentor
 from app.ai.base import MoveRequest, MoveResponse
 from app.config import BASE_LLM_API_KEY, BASE_LLM_BASE_URL, BASE_LLM_MODEL, ROOT
 from train.codecs import normalize
@@ -26,6 +28,8 @@ from train.game_ir.prompts import SYSTEM_PROMPT, play_user_prompt
 from train.game_ir.schema import SIDE_NAMES, STANDARD_LLM_MODES
 from train.learner.parse import parse_reply, shield_action
 from train.paths import BASE_DIR
+
+logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
 _CACHE: dict[str, Any] = {}
@@ -61,7 +65,7 @@ def model_roots() -> list[Path]:
     extra = _env("LLMDB_BASE_LLM_DIRS")
     if extra:
         roots.extend(Path(part) for part in extra.split(os.pathsep) if part.strip())
-    roots.append(Path("/data/zhangzuhao/models"))
+    roots.append(ROOT / "models")
     roots.append(BASE_DIR)
     seen: set[Path] = set()
     out: list[Path] = []
@@ -286,7 +290,7 @@ def _local_runtime(model_name: str | None = None) -> dict[str, Any] | None:
             "family": _model_family(model_name),
         }
         _CACHE["runtime"] = runtime
-        print(f"[base-llm] loaded model={model_name} device={device} family={runtime['family']}", flush=True)
+        logger.info("loaded model=%s device=%s family=%s", model_name, device, runtime["family"])
         return runtime
 
 
@@ -297,7 +301,7 @@ def release_runtime() -> None:
     if not runtime:
         return
     _drop_runtime(runtime)
-    print("[base-llm] released", flush=True)
+    logger.info("base-llm runtime released")
 
 
 def preload_runtime() -> dict[str, Any] | None:
@@ -406,7 +410,7 @@ def _local_generate(
         try:
             output = model.generate(**batch, **gen_kwargs)
         except Exception as exc:
-            print(f"[base-llm] generate failed, retry without cache: {exc}", flush=True)
+            logger.warning("generate failed, retry without cache: %s", exc)
             gen_kwargs["use_cache"] = False
             output = model.generate(**batch, **gen_kwargs)
     generated = output[0, batch["input_ids"].size(1) :]
@@ -508,6 +512,16 @@ class BaseLLMEngine:
                 engine=self.id,
                 comment="未配置基础模型。请设置 LLMDB_BASE_LLM_MODEL 或 LLMDB_BASE_LLM_BASE_URL",
             )
+        # 棋种专用增强（五子棋成五/挡五护栏 + 编号候选等）走注册表；
+        # augmentor 返回 None 时回退通用四棋提示。
+        augmentor = get_augmentor(req.mode)
+        if augmentor is not None and augmentor.enabled(req):
+            augmented = augmentor.choose(
+                req,
+                AugmentContext(generate=generate, stamp_camp=_stamp_camp),
+            )
+            if augmented is not None:
+                return augmented
         try:
             ir = _ir_from_request(req)
             messages = [

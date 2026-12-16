@@ -18,7 +18,7 @@ from torch.utils.data import DataLoader, Subset
 
 from train.learner.common import distributed_info, is_main, load_config, merge_dict, require_world, train_sampler
 from train.paths import CANDIDATE_DIR, DATA_DIR, RUN_DIR, ensure_dirs, resolve_base_model
-from train.replay.dataset import ChatSFTDataset, collate_pad
+from train.replay.dataset import ChatSFTDataset, collate_pad, unseen_validation
 
 
 def _split_dataset(ds: ChatSFTDataset, seed: int, val_ratio: float, *, respect_explicit: bool = False):
@@ -32,6 +32,8 @@ def _split_dataset(ds: ChatSFTDataset, seed: int, val_ratio: float, *, respect_e
     if respect_explicit:
         explicit_train = [i for i, row in enumerate(ds.rows) if row.get("split") == "train"]
         explicit_val = [i for i, row in enumerate(ds.rows) if row.get("split") == "val"]
+        if explicit_val and not any(row.get("split") in (None, "train") for row in ds.rows):
+            raise ValueError("输入数据仅含保留集，缺少训练样本")
         if explicit_train and explicit_val:
             # Trust a split only when it is episode-safe.  Older generated
             # files marked rows independently and therefore leak one game
@@ -43,26 +45,30 @@ def _split_dataset(ds: ChatSFTDataset, seed: int, val_ratio: float, *, respect_e
                 if split in ("train", "val"):
                     labels.setdefault(key, set()).add(str(split))
             if not any(len(parts) > 1 for parts in labels.values()):
-                return Subset(ds, explicit_train), Subset(ds, explicit_val)
+                val = unseen_validation(ds.rows.__getitem__, explicit_train, explicit_val)
+                return Subset(ds, explicit_train), Subset(ds, val)
 
     import random
     groups: dict[tuple[str, str], list[int]] = {}
     for i, row in enumerate(ds.rows):
+        if row.get("split") == "test":
+            continue
         key = (str(row.get("game") or ""), str(row.get("episode_id") or row.get("state_hash") or i))
         groups.setdefault(key, []).append(i)
     keys = list(groups)
+    if len(keys) < 2:
+        raise ValueError("整局切分至少需要两个不同 episode_id")
     random.Random(seed).shuffle(keys)
     target = min(max(1, int(n * val_ratio)), max(1, n - 1))
     val, val_count = [], 0
-    for key in keys:
+    for key in keys[:-1]:
         if val and val_count >= target:
             break
         val.extend(groups[key])
         val_count += len(groups[key])
     val_set = set(val)
-    train = [i for i in range(n) if i not in val_set]
-    if not train:
-        train, val = val[:-1], val[-1:]
+    train = [i for group in groups.values() for i in group if i not in val_set]
+    val = unseen_validation(ds.rows.__getitem__, train, val)
     return Subset(ds, train), Subset(ds, val)
 
 
@@ -77,13 +83,17 @@ def _try_swanlab(cfg: dict):
         return None
 
 
-def _prepare_model(model_name: str, cfg: dict, local_rank: int):
+def _prepare_model(model_name: str, cfg: dict, device: torch.device):
     from transformers import AutoModelForCausalLM, AutoTokenizer
-    tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True, padding_side="right")
+    source = {
+        "trust_remote_code": bool(cfg.get("trust_remote_code", True)),
+        "revision": cfg.get("model_revision"),
+    }
+    tokenizer = AutoTokenizer.from_pretrained(model_name, padding_side="right", **source)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     dtype = torch.bfloat16 if cfg.get("precision", "bf16") == "bf16" else torch.float16
-    kwargs = dict(trust_remote_code=True, dtype=dtype, attn_implementation=cfg.get("attn_implementation", "sdpa"))
+    kwargs = dict(source, dtype=dtype, attn_implementation=cfg.get("attn_implementation", "sdpa"))
     try:
         model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
     except TypeError:
@@ -92,7 +102,7 @@ def _prepare_model(model_name: str, cfg: dict, local_rank: int):
         kwargs["torch_dtype"] = dtype
         model = AutoModelForCausalLM.from_pretrained(model_name, **kwargs)
     if not cfg.get("fsdp"):
-        model.to(f"cuda:{local_rank}")
+        model.to(device)
     model.config.use_cache = False
     if cfg.get("gradient_checkpointing", True):
         model.gradient_checkpointing_enable()
@@ -123,6 +133,13 @@ def _prepare_model(model_name: str, cfg: dict, local_rank: int):
 
 
 def _save(model, tokenizer, out_dir: Path, extra: dict) -> None:
+    from torch.distributed.fsdp import FullyShardedDataParallel as FSDP, FullStateDictConfig, StateDictType
+    kwargs = {}
+    if isinstance(model, FSDP):
+        with FSDP.state_dict_type(model, StateDictType.FULL_STATE_DICT, FullStateDictConfig(offload_to_cpu=True, rank0_only=True)):
+            kwargs["state_dict"] = model.state_dict()
+    if not is_main():
+        return
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_dir.parent / (out_dir.name + ".tmp")
     if tmp.exists():
@@ -130,7 +147,7 @@ def _save(model, tokenizer, out_dir: Path, extra: dict) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True, exist_ok=True)
     to_save = model.module if hasattr(model, "module") else model
-    to_save.save_pretrained(tmp)
+    to_save.save_pretrained(tmp, **kwargs)
     tokenizer.save_pretrained(tmp)
     (tmp / "llmdb_manifest.json").write_text(json.dumps(extra, ensure_ascii=False, indent=2), encoding="utf-8")
     (tmp / "funny_manifest.json").write_text(json.dumps(extra, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -143,23 +160,32 @@ def _save(model, tokenizer, out_dir: Path, extra: dict) -> None:
 def train(cfg: dict) -> Path:
     ensure_dirs()
     rank, local, world, dist = distributed_info()
+    device = torch.device("cpu" if cfg.get("device") == "cpu" else f"cuda:{local}")
+    cuda = device.type == "cuda"
+    if not cuda and (dist or cfg.get("fsdp") or cfg.get("precision") == "fp16"):
+        raise ValueError("CPU SFT 仅支持单进程 BF16，DDP/FSDP 和 FP16 请使用 CUDA")
     if dist and not torch.distributed.is_initialized():
         torch.cuda.set_device(local)
-        torch.distributed.init_process_group(backend="nccl", device_id=torch.device(f"cuda:{local}"))
+        torch.distributed.init_process_group(backend="nccl", device_id=device)
     require_world(cfg, world)
-    torch.backends.cuda.matmul.allow_tf32 = True
-    torch.backends.cudnn.allow_tf32 = True
+    seed = int(cfg.get("seed", 20260914))
+    torch.manual_seed(seed)
+    if cuda:
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
     run_id = cfg.get("run_name") or time.strftime("sft-%Y%m%d-%H%M%S")
     cfg["run_name"] = run_id
     model_name = resolve_base_model(cfg.get("model"))
     if is_main():
-        print(f"[sft] base={model_name} world={world} local={local} run={run_id}", flush=True)
-    tokenizer, model = _prepare_model(model_name, cfg, local)
+        print(f"[sft] base={model_name} world={world} device={device} run={run_id}", flush=True)
+    tokenizer, model = _prepare_model(model_name, cfg, device)
     data_path = Path(cfg.get("data") or (DATA_DIR / "sft.jsonl"))
-    index_path = Path(str(cfg.get("index") or (data_path.parent / "index.npz")))
+    index_path = Path(cfg["index"]) if cfg.get("index") else (
+        data_path.with_name("index.npz") if data_path.name == "sft.jsonl" else None
+    )
     max_len = int(cfg.get("max_seq_len", 2048))
-    if index_path.is_file() and data_path.is_file():
-        from train.four.dataset import IndexedChatDataset
+    if index_path is not None and index_path.is_file() and data_path.is_file():
+        from train.joint_sft_v1.dataset import IndexedChatDataset
         ds = IndexedChatDataset(data_path, index_path, tokenizer, max_len=max_len)
         if is_main():
             print(f"[sft] indexed data={data_path} index={index_path} n={len(ds)}", flush=True)
@@ -167,7 +193,7 @@ def train(cfg: dict) -> Path:
         ds = ChatSFTDataset(data_path, tokenizer, max_len=max_len)
     val_ratio = float(cfg.get("val_ratio", 0.08))
     train_ds, val_ds = _split_dataset(
-        ds, int(cfg.get("seed", 20260914)), val_ratio,
+        ds, seed, val_ratio,
         respect_explicit=bool(cfg.get("respect_data_split", True)),
     )
     if is_main():
@@ -178,12 +204,12 @@ def train(cfg: dict) -> Path:
     sampler = train_sampler(train_ds, world, rank, dist)
     train_loader = DataLoader(
         train_ds, batch_size=bs, shuffle=sampler is None, sampler=sampler,
-        num_workers=int(cfg.get("num_workers", 2)), pin_memory=True,
+        num_workers=int(cfg.get("num_workers", 2)), pin_memory=cuda,
         collate_fn=lambda xs: collate_pad(xs, pad_id),
     )
     val_loader = DataLoader(
         val_ds, batch_size=eval_bs, shuffle=False, sampler=None,
-        num_workers=0, pin_memory=True, collate_fn=lambda xs: collate_pad(xs, pad_id),
+        num_workers=0, pin_memory=cuda, collate_fn=lambda xs: collate_pad(xs, pad_id),
     )
     if dist and not cfg.get("fsdp"):
         model = torch.nn.parallel.DistributedDataParallel(
@@ -194,16 +220,9 @@ def train(cfg: dict) -> Path:
         from torch.distributed.fsdp import MixedPrecision, ShardingStrategy
         from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
         import functools
-        layer_cls = None
-        for name in ("Qwen2DecoderLayer", "Qwen3DecoderLayer"):
-            try:
-                mod = __import__("transformers.models.qwen2.modeling_qwen2", fromlist=[name])
-                layer_cls = getattr(mod, name, None)
-                if layer_cls:
-                    break
-            except Exception:
-                continue
-        wrap = functools.partial(transformer_auto_wrap_policy, transformer_layer_cls={layer_cls} if layer_cls else set())
+        layer_names = set(model._no_split_modules or ())
+        layer_classes = {type(module) for module in model.modules() if type(module).__name__ in layer_names}
+        wrap = functools.partial(transformer_auto_wrap_policy, transformer_layer_cls=layer_classes)
         mp = MixedPrecision(param_dtype=torch.bfloat16, reduce_dtype=torch.bfloat16, buffer_dtype=torch.bfloat16)
         model = FSDP(
             model, auto_wrap_policy=wrap, mixed_precision=mp,
@@ -212,14 +231,14 @@ def train(cfg: dict) -> Path:
         )
     params = [p for p in model.parameters() if p.requires_grad]
     try:
-        opt = torch.optim.AdamW(params, lr=float(cfg.get("learning_rate", 1e-4)), weight_decay=0.01, fused=True)
+        opt = torch.optim.AdamW(params, lr=float(cfg.get("learning_rate", 1e-4)), weight_decay=0.01, fused=cuda)
     except TypeError:
         opt = torch.optim.AdamW(params, lr=float(cfg.get("learning_rate", 1e-4)), weight_decay=0.01)
     total_steps = int(cfg.get("max_steps") or 0)
     epochs = int(cfg.get("epochs", 1))
     accum = int(cfg.get("gradient_accumulation_steps", 8))
     if total_steps <= 0:
-        total_steps = max(1, (len(train_loader) * epochs + accum - 1) // accum)
+        total_steps = epochs * ((len(train_loader) + accum - 1) // accum)
     warmup = max(1, int(total_steps * float(cfg.get("warmup_ratio", 0.03))))
 
     def lr_at(step: int) -> float:
@@ -230,7 +249,7 @@ def train(cfg: dict) -> Path:
         return float(cfg.get("learning_rate", 1e-4)) * 0.5 * (1 + math.cos(math.pi * min(1.0, p)))
 
     scaler_enabled = cfg.get("precision") == "fp16"
-    scaler = torch.amp.GradScaler("cuda", enabled=scaler_enabled)
+    scaler = torch.amp.GradScaler(device.type, enabled=scaler_enabled)
     swan = _try_swanlab(cfg) if is_main() else None
     out_dir = Path(cfg.get("output_dir") or (CANDIDATE_DIR / run_id))
     log_every = int(cfg.get("log_every", 10))
@@ -256,8 +275,8 @@ def train(cfg: dict) -> Path:
                 break
             micro_step += 1
             for k, v in batch.items():
-                batch[k] = v.cuda(local, non_blocking=True)
-            with torch.autocast(device_type="cuda", dtype=torch.bfloat16 if not scaler_enabled else torch.float16):
+                batch[k] = v.to(device, non_blocking=cuda)
+            with torch.autocast(device.type, dtype=torch.float16 if scaler_enabled else torch.bfloat16):
                 out = model(**batch)
                 loss = out.loss / accum
             scaler.scale(loss).backward()
@@ -279,7 +298,10 @@ def train(cfg: dict) -> Path:
                     for param in params:
                         if param.grad is not None:
                             param.grad.mul_(factor)
-                torch.nn.utils.clip_grad_norm_(params, 1.0)
+                if cfg.get("fsdp"):
+                    model.clip_grad_norm_(1.0)
+                else:
+                    torch.nn.utils.clip_grad_norm_(params, 1.0)
                 scaler.step(opt)
                 scaler.update()
                 opt.zero_grad(set_to_none=True)
@@ -287,30 +309,35 @@ def train(cfg: dict) -> Path:
             if is_main() and (optimizer_step and (optimizer_step % log_every == 0 or optimizer_step <= 3)) and should_step:
                 dt = max(1e-6, time.time() - t0)
                 tok_s = tokens / dt
-                mem = torch.cuda.max_memory_allocated(local) / 2**30
-                msg = f"[sft] step={optimizer_step}/{total_steps} micro={micro_step} loss={loss.item()*accum:.4f} tok/s={tok_s:.0f} mem={mem:.1f}GiB"
+                mem = torch.cuda.max_memory_allocated(local) / 2**30 if cuda else None
+                msg = f"[sft] step={optimizer_step}/{total_steps} micro={micro_step} loss={loss.item()*accum:.4f} tok/s={tok_s:.0f}"
+                if mem is not None:
+                    msg += f" mem={mem:.1f}GiB"
                 print(msg, flush=True)
                 if swan:
-                    swan.log({"train/loss": loss.item() * accum, "train/optimizer_step": optimizer_step, "train/tokens_per_s": tok_s, "system/mem_giB": mem, "train/lr": opt.param_groups[0]["lr"]})
+                    metrics = {"train/loss": loss.item() * accum, "train/optimizer_step": optimizer_step, "train/tokens_per_s": tok_s, "train/lr": opt.param_groups[0]["lr"]}
+                    if mem is not None:
+                        metrics["system/mem_giB"] = mem
+                    swan.log(metrics)
             if should_step and optimizer_step % eval_every == 0:
-                val = _eval_loss(model, val_loader, local)
+                val = _eval_loss(model, val_loader, device)
                 if is_main():
                     print(f"[sft] step={optimizer_step} val_loss={val:.4f}", flush=True)
                     if swan:
                         swan.log({"train/val_loss": val})
-                    if val < best_val:
-                        best_val = val
-                        _save(model, tokenizer, out_dir / "best", {
-                            "run_id": run_id, "step": optimizer_step, "micro_step": micro_step, "val_loss": val, "base_model": model_name, "world_size": world,
-                        })
-            if is_main() and should_step and optimizer_step % save_every == 0:
+                if val < best_val:
+                    best_val = val
+                    _save(model, tokenizer, out_dir / "best", {
+                        "run_id": run_id, "step": optimizer_step, "micro_step": micro_step, "val_loss": val, "base_model": model_name, "world_size": world,
+                    })
+            if should_step and optimizer_step % save_every == 0:
                 _save(model, tokenizer, out_dir / f"step-{optimizer_step}", {
                     "run_id": run_id, "step": optimizer_step, "micro_step": micro_step, "base_model": model_name, "world_size": world,
                 })
         epoch += 1
+    extra = {"run_id": run_id, "step": optimizer_step, "micro_step": micro_step, "base_model": model_name, "world_size": world, "best_val": best_val}
+    _save(model, tokenizer, out_dir / "final", extra)
     if is_main():
-        extra = {"run_id": run_id, "step": optimizer_step, "micro_step": micro_step, "base_model": model_name, "world_size": world, "best_val": best_val}
-        _save(model, tokenizer, out_dir / "final", extra)
         (RUN_DIR / f"{run_id}.json").write_text(json.dumps({**cfg, **extra}, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
         print(f"[sft] saved {out_dir / 'final'}", flush=True)
     if dist:
@@ -320,8 +347,10 @@ def train(cfg: dict) -> Path:
 
 
 @torch.no_grad()
-def _eval_loss(model, loader, local: int) -> float:
-    raw = model.module if hasattr(model, "module") else model
+def _eval_loss(model, loader, device: torch.device) -> float:
+    from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
+    sharded = isinstance(model, FSDP)
+    raw = model.module if isinstance(model, torch.nn.parallel.DistributedDataParallel) else model
     was_training = model.training
     raw.eval()
     total, n = 0.0, 0
@@ -331,20 +360,21 @@ def _eval_loss(model, loader, local: int) -> float:
     for batch in loader:
         if seen >= 40:
             break
-        take = seen % world == rank
+        take = sharded or seen % world == rank
         seen += 1
         if not take:
             continue
         for k, v in batch.items():
-            batch[k] = v.cuda(local, non_blocking=True)
-        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            batch[k] = v.to(device, non_blocking=device.type == "cuda")
+        with torch.autocast(device.type, dtype=torch.bfloat16):
             loss = raw(**batch).loss
-        total += float(loss.item())
-        n += 1
+        tokens = int(batch["labels"][:, 1:].ne(-100).sum())
+        total += float(loss.item()) * tokens
+        n += tokens
     if was_training:
         model.train()
     if torch.distributed.is_initialized():
-        t = torch.tensor([total, n], device=f"cuda:{local}")
+        t = torch.tensor([total, n], device=device)
         torch.distributed.all_reduce(t)
         total, n = t.tolist()
     return total / max(1, n)
@@ -356,6 +386,7 @@ def main() -> None:
     p.add_argument("--distributed", default="")
     p.add_argument("--data", default="")
     p.add_argument("--model", default="")
+    p.add_argument("--device", choices=("cpu", "cuda"))
     p.add_argument("--output-dir", default="")
     p.add_argument("--max-steps", type=int, default=0)
     p.add_argument("--epochs", type=int, default=0)
@@ -373,6 +404,8 @@ def main() -> None:
         cfg["data"] = args.data
     if args.model:
         cfg["model"] = args.model
+    if args.device:
+        cfg["device"] = args.device
     if args.output_dir:
         cfg["output_dir"] = args.output_dir
     if args.max_steps:

@@ -53,6 +53,8 @@ def train_sampler(dataset, world: int, rank: int, dist: bool):
     """每张卡样本数相同，最后凑不齐的尾部丢掉，DDP 才不会有的卡多走一步。"""
     if not dist:
         return None
+    if len(dataset) < world:
+        raise ValueError(f"训练集仅有 {len(dataset)} 条样本，无法分配给 {world} 个进程")
     from torch.utils.data.distributed import DistributedSampler
     return DistributedSampler(
         dataset, num_replicas=world, rank=rank, shuffle=True, drop_last=True,

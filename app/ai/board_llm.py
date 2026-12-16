@@ -1,19 +1,22 @@
 """LLMDB 棋语模型：同一套 Game IR 输出合法走法 + 中文聊天。"""
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from pathlib import Path
 from typing import Any
 
 from app.ai.base import MoveRequest, MoveResponse
-from app.config import ROOT
+from app.ai.policy_net import LEGACY_DIR, SELFTRAIN_DIR
 from train.codecs import normalize
 from train.game_ir.adapter import observe
 from train.game_ir.prompts import SYSTEM_PROMPT, play_user_prompt
 from train.game_ir.schema import SIDE_NAMES, STANDARD_LLM_MODES
 from train.learner.parse import parse_reply, shield_action
 from train.paths import BEST_DIR, CANDIDATE_DIR, resolve_base_model
+
+logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
 _CACHE: dict[str, Any] = {}
@@ -26,7 +29,8 @@ def adapter_candidates() -> list[Path]:
         out.append(Path(env))
     out.extend([
         BEST_DIR / "board-llm",
-        ROOT / "engines" / "zzh" / "board-llm",
+        SELFTRAIN_DIR / "board-llm",
+        LEGACY_DIR / "board-llm",
         CANDIDATE_DIR / "board-llm",
     ])
     latest = CANDIDATE_DIR
@@ -102,15 +106,15 @@ def list_play_engines() -> list[dict]:
             "available": True,
             "modes": modes[family],
             "kind": "play-sft",
-            "adapter": str(path),
+            "adapter": path.name,
         })
     return items
 
 
 def play_messages(game, legal: list[str]) -> list[dict[str, str]]:
     """和 play_sft 训练样本同一套提示。"""
-    from train.play_sft.records import SYSTEM_PROMPT as PLAY_SYSTEM
-    from train.play_sft.records import user_prompt
+    from train.move_sft.records import SYSTEM_PROMPT as PLAY_SYSTEM
+    from train.move_sft.records import user_prompt
 
     mode = str(getattr(game, "mode", "") or "")
     shown = None if mode.startswith("go") and not mode.startswith("gomoku") else list(legal)
@@ -183,7 +187,7 @@ def release_runtime() -> None:
             torch.cuda.empty_cache()
     except Exception:
         pass
-    print("[board-llm] released", flush=True)
+    logger.info("board-llm runtime released")
 
 
 def load_runtime(adapter: Path | None = None) -> dict[str, Any] | None:
@@ -235,7 +239,7 @@ def load_runtime(adapter: Path | None = None) -> dict[str, Any] | None:
         model.eval()
         if hasattr(model, "config"):
             model.config.use_cache = True
-        print(f"[board-llm] loaded adapter={adapter} device={device}", flush=True)
+        logger.info("loaded adapter=%s device=%s", adapter, device)
         rt = {"key": key, "tokenizer": tokenizer, "model": model, "device": device, "adapter": str(adapter)}
         _CACHE["rt"] = rt
         return rt

@@ -113,13 +113,13 @@ class AnqiGame:
         if not self.bound:
             for r in range(ROWS):
                 for f in range(COLS):
-                    if self.grid[r][f] in "Xx":
+                    if self.grid[r][f] in ("X", "x"):
                         out.append(move_iccs(f, r, f, r))
             return out
         for r in range(ROWS):
             for f in range(COLS):
                 ch = self.grid[r][f]
-                if ch in "Xx":
+                if ch in ("X", "x"):
                     out.append(move_iccs(f, r, f, r))
                     continue
                 if not ch or color_of(ch) != self.side:
@@ -168,7 +168,7 @@ class AnqiGame:
         ff, fr, tf, tr = parse_iccs(iccs)
         ev: dict[str, Any] = {"move": iccs, "captured": None, "flip": None, "check": False, "piece": None}
         if (ff, fr) == (tf, tr):
-            true = self._truth.pop((ff, fr), "P")
+            true = self._truth.pop((ff, fr))
             self.grid[fr][ff] = true
             ev["flip"] = true
             ev["piece"] = true
@@ -182,7 +182,7 @@ class AnqiGame:
         else:
             mover = self.grid[fr][ff]
             cap = self.grid[tr][tf]
-            if cap in "Xx":
+            if cap in ("X", "x"):
                 cap = self._truth.pop((tf, tr), cap)
             self.grid[tr][tf] = mover
             self.grid[fr][ff] = ""

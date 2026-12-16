@@ -101,7 +101,7 @@ class ZhenchaGame(GridXiangqi):
                             ok.append(et)
                     if not ok:
                         continue
-                    if cap in "Xx":
+                    if cap in ("X", "x"):
                         opp = BLACK if mine == RED else RED
                         guesses = [k.lower() for k, c in self.pools[opp].items() if c > 0] or ["p"]
                         for et in ok:
@@ -137,22 +137,26 @@ class ZhenchaGame(GridXiangqi):
         mv = parts[0]
         as_type = (kwargs.get("as_type") or (parts[1] if len(parts) > 1 else "")).upper()
         guess = (kwargs.get("guess") or (parts[2] if len(parts) > 2 else "")).upper()
-        if kwargs.get("validate", True) and raw not in self.legal_moves() and mv not in {x.split(":")[0] for x in self.legal_moves()}:
-            # 允许只传坐标，若唯一合法后缀则补全
-            cands = [x for x in self.legal_moves() if x.split(":")[0] == mv]
-            if len(cands) == 1:
-                raw = cands[0]
-                parts = raw.split(":")
-                mv, as_type = parts[0], (parts[1].upper() if len(parts) > 1 else as_type)
-                guess = parts[2].upper() if len(parts) > 2 else guess
-            elif not cands:
+        if kwargs.get("validate", True):
+            if len(parts) > 3:
                 raise ValueError(f"非法走法: {iccs}")
+            legal = self.legal_moves()
+            raw = ":".join([mv, as_type.lower(), guess.lower()]).rstrip(":")
+            if raw not in legal:
+                # 无歧义时允许省略后缀，同时保留调用方已指定的伪装和猜子。
+                candidates = [action for action in legal if action.startswith(raw + ":")]
+                if len(candidates) != 1:
+                    raise ValueError(f"非法或不完整的走法: {iccs}")
+                raw = candidates[0]
+                parts = raw.split(":")
+                as_type = parts[1].upper()
+                guess = parts[2].upper() if len(parts) == 3 else ""
         ff, fr, tf, tr = parse_iccs(mv)
         mover = self.grid[fr][ff]
         cap = self.grid[tr][tf]
         ev: dict[str, Any] = {"move": raw, "captured": None, "flip": None, "check": False, "piece": mover}
         # 猜错自损
-        if cap in "Xx":
+        if cap in ("X", "x"):
             true = self._truth.get((tf, tr), "")
             if not guess or guess != true.upper():
                 self.grid[fr][ff] = ""

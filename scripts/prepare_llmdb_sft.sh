@@ -3,17 +3,14 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-PY="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-/data/zhangzuhao/miniconda3/envs/LLMDB/bin/python}}"
-if [[ ! -x "$PY" ]]; then
-  PY=/data/zhangzuhao/miniconda3/envs/EasyEdit/bin/python
-fi
-EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-/data/zhangzuhao/experiments/llmdb}}"
+PY="${LLMDB_PYTHON:-${LLMBOARD_PYTHON:-python3}}"
+EXP="${LLMDB_EXP:-${LLMBOARD_EXP:-$("$PY" -c 'from train.paths import EXP_ROOT; print(EXP_ROOT)')}}"
 RAW="$EXP/raw"
 mkdir -p "$EXP/data" "$RAW"
 export PYTHONPATH="$ROOT:${PYTHONPATH:-}"
 export LLMDB_EXP="$EXP"
 export LLMDB_TEACHER_MS="${LLMDB_TEACHER_MS:-${LLMBOARD_TEACHER_MS:-220}}"
-export LLMDB_ZZH_DEVICE="${LLMDB_ZZH_DEVICE:-cpu}"
+export LLMDB_POLICY_NET_DEVICE="${LLMDB_POLICY_NET_DEVICE:-${LLMDB_ZZH_DEVICE:-cpu}}"
 export LLMDB_TEACHER_DEVICE=cpu
 
 GAMES="${GAMES_PER_MODE:-48}"
@@ -50,10 +47,10 @@ if compgen -G "$RAW/xiangqi/*.pgn" > /dev/null; then
   fi
 fi
 [[ -n "$XQ_ICCS" && -s "$XQ_ICCS" ]] && IMPORT_ARGS+=(--xiangqi-iccs "$XQ_ICCS")
-if [[ -d "$RAW/go/jgdb" ]] && find "$RAW/go/jgdb" -name '*.sgf' | head -1 | grep -q .; then
+if [[ -d "$RAW/go/jgdb" && -n "$(find "$RAW/go/jgdb" -name '*.sgf' -print -quit)" ]]; then
   IMPORT_ARGS+=(--go-sgf-dir "$RAW/go/jgdb")
 fi
-if [[ -d "$RAW/gomoku" ]] && find "$RAW/gomoku" -name '*.sgf' | head -1 | grep -q .; then
+if [[ -d "$RAW/gomoku" && -n "$(find "$RAW/gomoku" -name '*.sgf' -print -quit)" ]]; then
   IMPORT_ARGS+=(--gomoku-sgf-dir "$RAW/gomoku")
 fi
 
@@ -68,7 +65,7 @@ if [[ "${SKIP_IMPORT:-0}" != "1" && ${#IMPORT_ARGS[@]} -gt 0 ]]; then
 fi
 
 if [[ "${SKIP_ENGINE:-0}" != "1" ]]; then
-  echo "[prepare] engine teachers in parallel (zzh on CPU)"
+  echo "[prepare] engine teachers in parallel (policy_net on CPU)"
   "$PY" -m train.actors.generate_sft --mode xiangqi --games-per-mode "$GAMES" --max-ply "$PLY" --teacher-level "$LEVEL" \
     --out "$EXP/data/engine_xiangqi.jsonl" &
   pid_x=$!
@@ -86,7 +83,11 @@ if [[ "${SKIP_ENGINE:-0}" != "1" ]]; then
     done
   ) &
   pid_g=$!
-  wait "$pid_x" "$pid_c" "$pid_g"
+  failed=0
+  for worker in "$pid_x" "$pid_c" "$pid_g"; do
+    wait "$worker" || failed=1
+  done
+  (( failed == 0 )) || exit 1
 fi
 
 echo "[prepare] concat mix"
@@ -148,10 +149,12 @@ for rec in rows:
     key = (rec.get("game", ""), rec.get("episode_id") or rec.get("state_hash") or "unknown")
     groups.setdefault(key, []).append(rec)
 keys = list(groups)
+if len(keys) < 2:
+    raise SystemExit("生成混合训练集至少需要两个有效对局")
 rng.shuffle(keys)
-target = min(max(1, max(32, int(n * 0.08))), max(1, n - 1))
+target = max(1, round(n * 0.08))
 val_keys, val_count = set(), 0
-for key in keys:
+for key in keys[:-1]:
     if val_count >= target and val_count > 0:
         break
     val_keys.add(key)
@@ -162,9 +165,8 @@ for key, items in groups.items():
         rec["split"] = split
 rng.shuffle(rows)
 out = exp / "data" / "sft_mix.jsonl"
-with out.open("w", encoding="utf-8") as f:
-    for rec in rows:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+from train.replay.writer import write_jsonl
+write_jsonl(out, rows)
 print("mix", n, "val", val_count, "episodes", len(val_keys),
       "invalid_dropped", invalid, "duplicates_dropped", duplicates, "->", out, flush=True)
 PY

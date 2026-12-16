@@ -110,6 +110,13 @@ def filter_long_check_moves(game: Any, moves: list[str]) -> list[str]:
         if not long_check_suspect(hist, mv, captured=cap):
             kept.append(mv)
             continue
+        if getattr(game, "mode", None) == "jieqi":
+            ff, fr, _, _ = parse_iccs(mv)
+            if game.grid[fr][ff] in ("X", "x"):
+                # Revealing advances the position. Its legality cannot depend on
+                # whether the identity, once revealed, happens to give check.
+                kept.append(mv)
+                continue
         chk, mate = probe_check_mate(game, mv)
         if mate or not chk:
             kept.append(mv)

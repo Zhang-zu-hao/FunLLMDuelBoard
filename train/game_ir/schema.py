@@ -19,6 +19,9 @@ GAME_META = {
     "go19": {"game_type": "go", "rule_set": "chinese_counting", "board_size": (19, 19), "codec": "go_point"},
     "gomoku15": {"game_type": "gomoku", "rule_set": "free_gomoku", "board_size": (15, 15), "codec": "grid_point"},
     "gomoku19": {"game_type": "gomoku", "rule_set": "free_gomoku", "board_size": (19, 19), "codec": "grid_point"},
+    # 五子棋标准规则（黑方禁手）；默认 free_gomoku 行为保持不变。
+    "gomoku15_standard": {"game_type": "gomoku", "rule_set": "standard", "board_size": (15, 15), "codec": "grid_point"},
+    "gomoku19_standard": {"game_type": "gomoku", "rule_set": "standard", "board_size": (19, 19), "codec": "grid_point"},
 }
 
 PLAY_MODES = tuple(GAME_META.keys())
@@ -49,6 +52,8 @@ SIDE_NAMES = {
     "go19": {"w": "白", "b": "黑"},
     "gomoku15": {"w": "白", "b": "黑"},
     "gomoku19": {"w": "白", "b": "黑"},
+    "gomoku15_standard": {"w": "白", "b": "黑"},
+    "gomoku19_standard": {"w": "白", "b": "黑"},
 }
 
 GAME_TITLES = {
@@ -65,4 +70,6 @@ GAME_TITLES = {
     "go19": "19路围棋",
     "gomoku15": "15路五子棋",
     "gomoku19": "19路五子棋",
+    "gomoku15_standard": "15路五子棋（标准规则）",
+    "gomoku19_standard": "19路五子棋（标准规则）",
 }

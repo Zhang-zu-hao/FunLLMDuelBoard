@@ -97,6 +97,29 @@ class UCIEngine:
     def alive(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
 
+    def new_game(self) -> None:
+        """Reset an engine's search state between independent scored positions."""
+        with self._lock:
+            self._send("ucinewgame")
+            self._send("isready")
+            self._expect(("readyok",), 10)
+
+    def perft_moves(self, fen: str, *, timeout_sec: float = 5.0) -> set[str]:
+        """Return the root legal moves from an engine that supports go perft."""
+        with self._lock:
+            self._send(f"position fen {fen}")
+            self._send("go perft 1")
+            deadline = time.monotonic() + timeout_sec
+            moves = set()
+            while time.monotonic() < deadline:
+                line = self._readline(min(0.25, deadline - time.monotonic())).strip()
+                if line.startswith("Nodes searched:"):
+                    return moves
+                move, divider, count = line.partition(":")
+                if divider and count.strip().isdigit() and re.fullmatch(r"[a-i][0-9][a-i][0-9]", move):
+                    moves.add(move)
+            raise RuntimeError(f"{self.name} did not complete perft")
+
     def restart(self) -> None:
         self.quit()
         while not self._lines.empty():
@@ -146,6 +169,98 @@ class UCIEngine:
                 except Exception:
                     return "", None
 
+    def analyze(
+        self,
+        fen: str,
+        *,
+        depth: int = 12,
+        movetime_ms: int | None = None,
+        multipv: int = 3,
+        searchmoves: list[str] | None = None,
+        timeout_sec: float | None = None,
+    ) -> dict:
+        """返回最深一层 MultiPV、行棋方视角分数和 bestmove。"""
+        with self._lock:
+            try:
+                return self._analyze(fen, depth, movetime_ms, multipv, searchmoves, timeout_sec)
+            except (RuntimeError, BrokenPipeError, OSError):
+                self.restart()
+                return self._analyze(fen, depth, movetime_ms, multipv, searchmoves, timeout_sec)
+
+    def _analyze(self, fen, depth, movetime_ms, multipv, searchmoves, timeout_sec) -> dict:
+        while not self._lines.empty():
+            try:
+                self._lines.get_nowait()
+            except queue.Empty:
+                break
+        multipv = max(1, int(multipv))
+        self._send(f"setoption name MultiPV value {multipv}")
+        try:
+            self._send(f"position fen {fen}")
+            go = "go"
+            if movetime_ms is not None:
+                go += f" movetime {int(movetime_ms)}"
+            else:
+                go += f" depth {int(depth)}"
+            if searchmoves:
+                go += " searchmoves " + " ".join(searchmoves)
+            self._send(go)
+            wait = timeout_sec or (max(8.0, movetime_ms / 1000 + 5) if movetime_ms else max(4.0, depth * 0.9 + 2))
+            deadline = time.time() + wait
+            latest: dict[int, dict] = {}
+            exact: dict[int, dict[int, dict]] = {}
+            best = ""
+            while time.time() < deadline:
+                line = self._readline(min(0.5, deadline - time.time()))
+                if not line:
+                    if not self.alive:
+                        break
+                    continue
+                dm = _DEPTH_RE.search(line)
+                sm = _SCORE_RE.search(line)
+                if dm and sm and " pv " in f" {line} ":
+                    mm = re.search(r"\bmultipv\s+(\d+)", line)
+                    pm = re.search(r"\bpv\s+(.+)$", line)
+                    slot = int(mm.group(1)) if mm else 1
+                    value = int(sm.group(2))
+                    mate = bool(sm.group(1))
+                    pv = (pm.group(1).split() if pm else [])
+                    record = {
+                        "depth": int(dm.group(1)), "multipv": slot,
+                        "score": (1e5 if value > 0 else -1e5) * max(1, abs(value)) if mate else float(value),
+                        "score_cp": None if mate else float(value), "mate": value if mate else None,
+                        "move": pv[0] if pv else "", "pv": pv,
+                    }
+                    latest[slot] = record
+                    if "lowerbound" not in line and "upperbound" not in line:
+                        exact.setdefault(record["depth"], {})[slot] = record
+                match = _BESTMOVE_RE.match(line)
+                if match:
+                    best = match.group(1)
+                    break
+            if not best:
+                try:
+                    self._send("stop")
+                except Exception:
+                    pass
+            candidates = [latest[key] for key in sorted(latest)]
+            candidates.sort(key=lambda item: (item["depth"], -item["multipv"]), reverse=True)
+            complete = next((exact[depth] for depth in sorted(exact, reverse=True)
+                             if set(exact[depth]) == set(range(1, multipv + 1))
+                             and len({row["move"] for row in exact[depth].values()}) == multipv), {})
+            if not candidates and best:
+                candidates = [{"depth": 0, "multipv": 1, "score": None, "score_cp": None,
+                               "mate": None, "move": best, "pv": [best]}]
+            return {"best_move": best or (candidates[0]["move"] if candidates else ""),
+                    "score": candidates[0]["score"] if candidates else None,
+                    "candidates": candidates, "searched_bestmove": best,
+                    "complete_candidates": [complete[slot] for slot in sorted(complete)]}
+        finally:
+            try:
+                self._send(f"setoption name MultiPV value 1")
+            except Exception:
+                pass
+
     def _best_move(
         self,
         fen: str,
@@ -184,6 +299,8 @@ class UCIEngine:
         while time.time() < deadline:
             line = self._readline(min(0.5, deadline - time.time()))
             if not line:
+                if not self.alive:
+                    break
                 continue
             dm = _DEPTH_RE.search(line)
             sm = _SCORE_RE.search(line)
