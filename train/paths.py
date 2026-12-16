@@ -1,4 +1,4 @@
-"""训练产物路径：大数据与 checkpoint 默认写到 /data，避免占满 /home。"""
+"""训练产物默认在仓库 artifacts/ 下，可通过 LLMDB_EXP 指向独立存储。"""
 from __future__ import annotations
 
 import os
@@ -6,21 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-
-def _pick_exp() -> Path:
-    env = (os.environ.get("LLMDB_EXP") or "").strip()
-    if env:
-        return Path(env)
-    new = Path("/data/zhangzuhao/experiments/llmdb")
-    old = Path("/data/zhangzuhao/experiments/funny-board-llm")
-    if (new / "models" / "best" / "board-llm").is_dir():
-        return new
-    if old.is_dir():
-        return old
-    return new if new.parent.is_dir() else ROOT / "artifacts"
-
-
-EXP_ROOT = _pick_exp()
+EXP_ROOT = Path(os.environ.get("LLMDB_EXP") or os.environ.get("LLMBOARD_EXP") or ROOT / "artifacts")
 
 DATA_DIR = Path(os.environ.get("LLMDB_DATA") or (EXP_ROOT / "data"))
 MODEL_DIR = Path(os.environ.get("LLMDB_MODELS") or (EXP_ROOT / "models"))
@@ -32,7 +18,6 @@ BASE_DIR = MODEL_DIR / "base"
 DEFAULT_BASE_CANDIDATES = [
     os.environ.get("BOARD_LLM_MODEL", "").strip(),
     str(BASE_DIR / "Qwen2.5-7B-Instruct"),
-    "/data/chenminghao/models/Qwen2.5-7B-Instruct-a09a35458c702b33eeacc393d103063234e8bc28",
     "Qwen/Qwen2.5-7B-Instruct",
 ]
 

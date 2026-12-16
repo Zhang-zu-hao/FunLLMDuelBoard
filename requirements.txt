@@ -1,3 +1,6 @@
+# Web 服务轻依赖（纯 CPU 传统引擎对弈只需这些）
+# LLM/训练相关重依赖见 requirements-llm.txt；
+# 复现实验环境的精确版本见 requirements-lock.txt。
 fastapi>=0.110
 uvicorn[standard]>=0.27
 cchess>=1.25

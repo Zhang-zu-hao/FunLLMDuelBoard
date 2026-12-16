@@ -1,6 +1,18 @@
-peft>=0.11
-accelerate>=0.33
+# LLM 对弈 / SFT / GRPO 训练依赖（Web 轻依赖见 requirements.txt）
+# 精确版本见 requirements-lock.txt；transformers 5.x 勿随手降级（API 不兼容）。
+# torch 请按本机 CUDA 版本选择 wheel，例如 CUDA 12.8：
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+torch>=2.9
+transformers>=5.5
+tokenizers>=0.22
+peft>=0.18
+accelerate>=1.14
 datasets>=2.20
+safetensors>=0.8
 pyyaml>=6.0
 pyarrow
 zstandard
+# 实验跟踪（train/ 脚本的 [console,swanlab] logger）
+swanlab>=0.10
+# vllm 为可选的高速 rollout 后端，按 https://docs.vllm.ai 与本机
+# torch/CUDA 匹配后单独安装；LLMDB 不使用 vllm 也能跑（transformers generate）。
